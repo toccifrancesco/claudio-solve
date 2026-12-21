@@ -1,7 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M46.5,27h15a2.5,2.5 0 0 1 2.5,2.5v15a2.5,2.5 0 0 1 -2.5,2.5h-15a2.5,2.5 0 0 1 -2.5,-2.5v-15a2.5,2.5 0 0 1 2.5,-2.5z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M33.5,51h41a1.5,1.5 0 0 1 1.5,1.5v3a1.5,1.5 0 0 1 -1.5,1.5h-41a1.5,1.5 0 0 1 -1.5,-1.5v-3a1.5,1.5 0 0 1 1.5,-1.5z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M46.5,61h15a2.5,2.5 0 0 1 2.5,2.5v15a2.5,2.5 0 0 1 -2.5,2.5h-15a2.5,2.5 0 0 1 -2.5,-2.5v-15a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <!-- Themed icon: the same shapes in one colour. -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M52,74V60.0h6V74z M59.5,74V54.4h6V74z M67,74V52.6h6V74z M74.5,74V53.7h6V74z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M49.5,74h33.0a1.5,1.5 0 0 1 1.5,1.5v0.5a1.5,1.5 0 0 1 -1.5,1.5h-33.0a1.5,1.5 0 0 1 -1.5,-1.5v-0.5a1.5,1.5 0 0 1 1.5,-1.5z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M55,32C50,27 42,29 42,37V69C42,77 36,80 31,77" />
 </vector>
