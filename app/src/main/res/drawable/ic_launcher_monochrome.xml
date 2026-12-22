@@ -3,7 +3,9 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <!-- Themed icon: the same shapes in one colour. -->
-    <path android:fillColor="#FFFFFFFF" android:pathData="M52,74V60.0h6V74z M59.5,74V54.4h6V74z M67,74V52.6h6V74z M74.5,74V53.7h6V74z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M49.5,74h33.0a1.5,1.5 0 0 1 1.5,1.5v0.5a1.5,1.5 0 0 1 -1.5,1.5h-33.0a1.5,1.5 0 0 1 -1.5,-1.5v-0.5a1.5,1.5 0 0 1 1.5,-1.5z" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M55,32C50,27 42,29 42,37V69C42,77 36,80 31,77" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M42,46.5C46,24 51,31 54,39.5C57,48 62,55 66,32.5" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M38.5,55h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M51.25,55h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M38.5,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M51.25,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M61.5,60.25a5.25,5.25 0 1,0 10.5,0a5.25,5.25 0 1,0 -10.5,0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M64.0,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M38,24h32a7,7 0 0 1 7,7v46a7,7 0 0 1 -7,7h-32a7,7 0 0 1 -7,-7v-46a7,7 0 0 1 7,-7z M38.199999999999996,26.4h31.6a4.8,4.8 0 0 1 4.8,4.8v45.6a4.8,4.8 0 0 1 -4.8,4.8h-31.6a4.8,4.8 0 0 1 -4.8,-4.8v-45.6a4.8,4.8 0 0 1 4.8,-4.8z" />
 </vector>

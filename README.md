@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/icon.png" width="96" alt="Solve icon: an integral sign beside the area under a curve, on orange"></p>
+<p align="center"><img src="docs/icon.png" width="96" alt="Solve icon: a graphing calculator with a green curve on its screen, on orange"></p>
 
 # Solve
 

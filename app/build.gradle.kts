@@ -13,8 +13,8 @@ android {
         applicationId = "dev.claudio.solve"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.3.3"
+        versionCode = 7
+        versionName = "0.3.4"
     }
 
     buildTypes {
