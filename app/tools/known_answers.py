@@ -12,104 +12,7 @@ import sympy as sp
 
 out = sys.argv[1]
 mp.mp.dps = 30
-x, y, z, t, a, b, c = sp.symbols("x y z t a b c", real=True)
-NAMES = dict(x=x, y=y, z=z, t=t, a=a, b=b, c=c, e=sp.E, π=sp.pi, i=sp.I)
-FUNCTIONS = {n: getattr(sp, n) for n in "sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh arg".split()}
-FUNCTIONS |= {"ln": sp.log, "log": lambda v: sp.log(v, 10), "Re": sp.re, "Im": sp.im, "conj": sp.conjugate}
-
-
-def group(s, i):
-    """The text in the braces that open at i, and where they end."""
-    assert s[i] == "{", s[i:]
-    depth, j = 0, i
-    while True:
-        depth += {"{": 1, "}": -1}.get(s[j], 0)
-        j += 1
-        if depth == 0:
-            return s[i + 1:j - 1], j
-
-
-def read(s):
-    """Tape notation to SymPy."""
-    s = s.replace(" ", "")
-    i = 0
-
-    def total():
-        nonlocal i
-        sign = 1
-        if i < len(s) and s[i] in "+-":
-            sign = -1 if s[i] == "-" else 1
-            i += 1
-        v = sign * term()
-        while i < len(s) and s[i] in "+-":
-            op = s[i]
-            i += 1
-            v = v + term() if op == "+" else v - term()
-        return v
-
-    def term():
-        nonlocal i
-        v = atom()
-        while i < len(s) and s[i] not in "+-)":
-            if s[i] in "*/":
-                op = s[i]
-                i += 1
-                v = v * atom() if op == "*" else v / atom()
-            else:
-                v = v * atom()
-        return v
-
-    def post(v):
-        nonlocal i
-        while i < len(s) and s[i] in "^!%":
-            if s[i] == "^":
-                e, i = group(s, i + 1)
-                v = v ** read(e)
-            else:
-                v = sp.factorial(v) if s[i] == "!" else v / 100
-                i += 1
-        return v
-
-    def atom():
-        nonlocal i
-        if s[i] == "(":
-            i += 1
-            v = total()
-            i += 1
-            return post(v)
-        if s[i] == "\\":
-            k = s[i + 1]
-            g1, i = group(s, i + 2)
-            if k in "fr":
-                g2, i = group(s, i)
-            v = {"f": lambda: read(g1) / read(g2), "s": lambda: sp.sqrt(read(g1)), "a": lambda: sp.Abs(read(g1)),
-                 "r": lambda: read(g2) ** (1 / read(g1)), "l": lambda: sp.log(atom(), read(g1))}[k]()
-            return post(v)
-        m = re.match(r"\d+(\.\d+)?(E-?\d+)?", s[i:])
-        if m:
-            i += m.end()
-            return post(sp.Rational(m.group().replace("E", "e")))
-        for n in sorted(FUNCTIONS, key=len, reverse=True):
-            if s.startswith(n, i):
-                i += len(n)
-                assert s[i] == "("
-                i += 1
-                v = total()
-                i += 1
-                return post(FUNCTIONS[n](v))
-        v = NAMES[s[i]]
-        i += 1
-        return post(v)
-
-    v = total()
-    assert i == len(s), (s, i)
-    return v
-
-
-def num(v):
-    w = complex(sp.N(v, 25))
-    return f"{w.real!r} {w.imag!r}"
-
+from tape import FUNCTIONS, NAMES, a, b, c, group, num, read, t, x, y, z
 
 rows = []
 add = lambda kind, q, *ans: rows.append("\t".join([kind, q, *map(str, ans)]))
@@ -365,6 +268,274 @@ for f in ["x^{2}y+z^{3}", "sin(x y)z", r"\f{1}{\s{x^{2}+y^{2}+z^{2}}}", "e^{x}co
 for F in [["x y", "y z", "z x"], ["-y", "x", "z^{2}"], ["e^{x y}", "sin(z)", "x^{2}"], [r"\f{x}{x^{2}+y^{2}}", r"\f{y}{x^{2}+y^{2}}", "0"]]:
     add("cells", f"div({W((3, F))})", cells(div(M(3, F))))
     add("cells", f"curl({W((3, F))})", cells(curl(M(3, F))))
+
+# ==== milestone 4 ====
+# Letters stand for fixed values, made from their code so that KnownTest can work them out too.
+def at(n, cplx=False):
+    k = ord(n)
+    v = sp.Rational(k * 37 % 101, 60) + sp.Rational(3, 10)
+    return v + sp.I * (sp.Rational(k * 53 % 97, 80) - sp.Rational(1, 2)) if cplx else v
+
+
+def put(v, cplx=""):
+    """The value of an expression with every letter at its own."""
+    return sp.sympify(v).subs({s: at(s.name, s.name in cplx) for s in sp.sympify(v).free_symbols})
+
+
+many = lambda vs: ";".join(num(v) for v in vs)
+
+# ---- any letter ----
+for q in r"""\f{V}{R}(1-e^{-\f{t}{R C}})
+\f{1}{\s{R^{2}+(ω L-\f{1}{ω C})^{2}}}
+\d{ω}{\f{1}{\s{R^{2}+(ω L-\f{1}{ω C})^{2}}}}
+\d{T}{\f{1}{e^{\f{h f}{k T}}-1}}
+\d{θ}{A sin(ω t+θ)cos(θ)}
+(m+n)^{3}-(m-n)^{3}
+\f{p^{2}-q^{2}}{p+q}
+\d{u}{\f{u-v}{u+v}}
+α β-β α+γ
+\f{1}{\f{1}{R}+\f{1}{S}}
+\a{\f{1}{1+iω R C}}
+arg(\f{1}{1+iω R C})
+Re(\f{1}{1+iω R C})
+Im(\f{1}{1+iω R C})
+\a{R+iω L}
+Re(\f{V}{R+iω L+\f{1}{iω C}})
+conj(R+iω L)
+\a{e^{-iω t}}
+arg(1+iω R C)""".splitlines():
+    add("letters", q, "", num(put(read(q))))
+# Letters side by side that spell a function's name.
+add("letters", "s i n+R e+I m+t a n+d e t+r a n k", "", num(put(read("s*i*n+R*e+I*m+t*a*n+d*e*t+r*a*n*k"))))
+QUAD = [("u", "u e^{u}"), ("t", r"\f{1}{2+cos(t)}"), ("u", r"\f{1}{1+e^{u}}"), ("u", r"\f{\s{u}}{1+u}"), ("v", r"\f{v}{v^{2}+u}"), ("k", "k cos(k u)"),
+        ("t", "e^{-s t}sin(ω t)"), ("ω", r"\f{1}{R^{2}+ω^{2}L^{2}}"), ("r", r"r^{2}e^{-\f{2r}{a}}"), ("θ", "sin(θ)^{3}"), ("T", r"\f{1}{T(T+u)}"), ("u", r"\s{t^{2}-u^{2}}"), ("w", "ln(u w)")]
+for v, f in QUAD:
+    lo, hi = (sp.Rational(1, 10), sp.Rational(1, 5)) if "t^{2}-u" in f else (sp.Rational(7, 10), sp.Rational(19, 10))
+    g = sp.lambdify(NAMES[v], read(f).subs({s: at(s.name) for s in read(f).free_symbols if s.name != v}), "mpmath")
+    add("primitive", f, v, float(lo), float(hi), mp.nstr(mp.quad(g, [mp.mpf(lo.p) / lo.q, mp.mpf(hi.p) / hi.q]), 17))
+
+# ---- letters declared complex ----
+real = {n: NAMES[n] for n in "zw"}
+for n in "zw":
+    NAMES[n] = sp.Symbol(n, complex=True)
+for q in r"""conj(z+w)
+z conj(z)-\a{z}^{2}
+\a{z}^{2}
+Re(z^{2})
+Im(z w)
+\f{z}{conj(z)}
+e^{z}
+Re(e^{z})
+\a{e^{z}}
+\s{z^{2}}
+\s{z w}
+sin(z)
+Im(sin(z))
+Re(cos(z))
+conj(e^{i z})
+Re(\f{1}{z})
+Im(\f{1}{z+i})
+\a{\f{z}{w}}
+\a{z-1}^{2}
+\f{\a{z}^{2}}{z}
+\f{\a{z}^{4}}{conj(z)}
+ln(z)
+Re(ln(z))
+ln(e^{z})
+Re(z)+i Im(z)
+Re(z)-i Im(z)
+Re(z)^{2}+Im(z)^{2}
+z^{2}-conj(z)^{2}
+Re(z conj(w))
+conj(conj(z))
+Im(conj(z))
+conj(\f{z+i}{w-2i})
+cosh(z)^{2}-sinh(z)^{2}
+(z+w)^{3}
+\f{z^{2}-w^{2}}{z-w}
+\a{conj(z)w}
+\a{-2z^{3}}
+e^{iz}+e^{-iz}
+\d{z}{z^{3}sin(z)}
+\d{z}{\f{1}{z^{2}+w}}
+\d{z}{ln(z)}
+arg(z)
+\a{z+x}""".splitlines():
+    add("letters", q, "z,w", num(put(read(q), "zw")))
+# Along a real letter, by differences at high precision.
+for f in ["Re(e^{z t})", r"\a{z+t}", "conj(z t^{2})", "Im((z+t)^{3})", "arg(z+t)", r"\a{z}t"]:
+    g = lambda v: mp.mpmathify(sp.N(read(f).subs({s: at(s.name, s.name in "zw") for s in read(f).free_symbols if s.name != "t"}).subs(NAMES["t"], v), 30))
+    p = mp.mpf(at("t").p) / at("t").q
+    w = mp.diff(lambda v: g(sp.Rational(str(mp.nstr(v, 50)))), p, h=mp.mpf(10) ** -9)
+    add("letters", rf"\d{{t}}{{{f}}}", "z,w", f"{float(mp.re(w))!r} {float(mp.im(w))!r}")
+for q in [r"\d{z}{\a{z}}", r"\d{z}{conj(z)}", r"\d{z}{Re(z)}", r"\I{0}{1}{z}{z}"]:
+    add("refused", q, "z")
+for v, f in [("z", "z e^{z}"), ("z", r"\f{1}{z}"), ("z", r"\f{1}{z^{2}+1}"), ("t", "e^{z t}"), ("z", "z^{2}sin(z)"), ("t", r"\f{1}{t+z}")]:
+    # Along the straight line between two points, whatever the path.
+    lo, hi = (sp.Rational(7, 10), sp.Rational(19, 10))
+    g = sp.lambdify(NAMES[v], read(f).subs({s: at(s.name, s.name in "zw") for s in read(f).free_symbols if s.name != v}), "mpmath")
+    w = mp.quad(g, [mp.mpf(lo.p) / lo.q, mp.mpf(hi.p) / hi.q])
+    add("path", f, v, "z,w", f"{float(mp.re(w))!r} {float(mp.im(w))!r}")
+
+# ---- equations with a complex unknown: every solution with |z| < 7, by Newton in the plane from many places ----
+def plane(q):
+    l, r = [read(s) for s in q.split("=")]
+    g = sp.lambdify(NAMES["z"], l - r, [{"conjugate": lambda v: complex(v).conjugate(), "re": lambda v: complex(v).real, "im": lambda v: complex(v).imag, "Abs": abs}, "cmath"])
+    keep = []
+    for m in range(-14, 15):
+        for n in range(-14, 15):
+            p = complex(m * .5 + .0123, n * .5 + .0171)
+            try:
+                for _ in range(60):
+                    v, h = complex(g(p)), 1e-6
+                    fx, fy = (complex(g(p + h)) - complex(g(p - h))) / (2 * h), (complex(g(p + h * 1j)) - complex(g(p - h * 1j))) / (2 * h)
+                    det = fx.real * fy.imag - fy.real * fx.imag
+                    step = complex((v.real * fy.imag - fy.real * v.imag) / det, (fx.real * v.imag - v.real * fx.imag) / det)
+                    p -= step
+                    if abs(step) < 1e-14 * (1 + abs(p)):
+                        break
+                else:
+                    continue
+                if abs(complex(g(p))) < 1e-9 and abs(p) < 7 and all(abs(p - k) > 1e-6 for k in keep):
+                    keep.append(p)
+            except (ZeroDivisionError, OverflowError, ValueError):
+                continue
+    return keep
+
+
+for q in r"""z^{2}=-4
+z^{2}+2z+5=0
+z^{3}=8i
+z^{4}=-16
+z^{5}=1+i
+z^{2}=3+4i
+z^{2}=i
+z^{2}-(3+i)z+2+2i=0
+z^{3}+(1-i)z+2=0
+z+2conj(z)=3+i
+z^{2}=conj(z)
+2z-i conj(z)=1
+\f{z-1}{z+1}=i
+\a{z}+z=2+i
+z conj(z)+2z=3+2i
+Re(z)+i z=1
+z^{4}+z^{2}+1=0
+e^{z}=-1
+e^{z}=1+i
+sin(z)=2
+cos(z)=i
+cosh(z)=0
+sinh(z)=2
+tan(z)=2i
+tanh(z)=2
+2^{z}=3
+e^{2z}-3e^{z}+2=0
+ln(z)=1+i
+\s{z}=1+i
+(z^{2}+1)^{3}=8""".splitlines():
+    found = plane(q)
+    assert found, q
+    add("plane", q, *[f"{w.real!r} {w.imag!r}" for w in found])
+for q in ["e^{z}=0", r"\a{z}=-1", "z=z+1", r"z+conj(z)=i", r"\s{z}=-1"]:
+    add("noplane", q)
+NAMES |= real
+
+# ---- eigenvalues: value, how often it counts, how many independent eigenvectors ----
+def spectrum(m):
+    n = m.rows
+    lam = sp.Symbol("λλ")
+    mp.mp.dps = 60
+    c = [mp.mpmathify(sp.N(v, 60)) for v in sp.Poly(m.charpoly(lam).as_expr(), lam).all_coeffs()]
+    A = mp.matrix(n, n)
+    for r in range(n):
+        for k in range(n):
+            A[r, k] = mp.mpmathify(sp.N(m[r, k], 60))
+    rings = []
+    for w in mp.polyroots(c, maxsteps=2000, extraprec=2000, error=False):
+        ring = next((g for g in rings if abs(g[0] - w) < 1e-7), None)
+        ring.append(w) if ring else rings.append([w])
+    out = []
+    for g in rings:
+        w = sum(g) / len(g)
+        sv = mp.svd_c(A - w * mp.eye(n), compute_uv=False)
+        geo = sum(1 for v in sv if v < mp.mpf(10) ** -12)
+        out.append(f"{float(mp.re(w))!r} {float(mp.im(w))!r};{len(g)};{geo}")
+    mp.mp.dps = 30
+    return out
+
+
+sq = lambda text: (len(text.split("/")), [c for r in text.split("/") for c in r.split()])
+AA = "1 2 3 0 0 0/4 5 6 0 0 0/7 8 10 0 0 0/0 0 0 1 2 3/0 0 0 4 5 6/0 0 0 7 8 10"
+for text in ["2 1/1 2", "1 2/3 4", "0 -1/1 0", "5 4/1 2", "1 1/0 1", "0 0/0 0", "1 0 0/0 1 0/0 0 1", "2 0 0/0 3 4/0 4 9", "4 1 -1/2 5 -2/1 1 2", "2 -1 0/-1 2 -1/0 -1 2", "1 2 3/4 5 6/7 8 10", "1 2 3/4 5 6/7 8 9",
+             r"1 \f{1}{2} \f{1}{3}/\f{1}{2} \f{1}{3} \f{1}{4}/\f{1}{3} \f{1}{4} \f{1}{5}", "0 1 0 0/0 0 1 0/0 0 0 1/1 0 0 0", "5 4 2 1/0 1 -1 -1/-1 -1 3 0/1 1 -1 2", "2 -1 0 0 0/-1 2 -1 0 0/0 -1 2 -1 0/0 0 -1 2 -1/0 0 0 -1 2",
+             "2 -1 0 0 0 0/-1 2 -1 0 0 0/0 -1 2 -1 0 0/0 0 -1 2 -1 0/0 0 0 -1 2 -1/0 0 0 0 -1 2", "3 1 4 1 5 9/2 6 5 3 5 8/9 7 9 3 2 3/8 4 6 2 6 4/3 3 8 3 2 7/9 5 0 2 8 8", AA, "1 i/-i 1", "0 1+i/1-i 1", "i 1/0 -i",
+             r"\s{2} 1/1 \s{2}", r"\f{1}{2} \f{1}{3}/\f{1}{4} \f{1}{5}", r"0 \s{2} 0/\s{2} 0 1/0 1 0", "3 1 0 0/0 3 0 0/0 0 3 1/0 0 0 3", "0 1/-6 -5", "0.5 0.25/0.5 0.75",
+             "a b/b a", "a 1 0/0 b 1/0 0 c", "a b b/b a b/b b a", "cos(θ) -sin(θ)/sin(θ) cos(θ)", "a b/c d", r"0 1/-ω^{2} -2ζω", "a 0 b/0 c 0/b 0 a", "λ 1/0 λ"]:
+    n, cs = sq(text)
+    add("eig", f"eig({W((n, cs))})", *spectrum(M(n, cs).applyfunc(put)))
+
+# ---- larger matrices and systems ----
+B5 = sq("2 1 0 3 1/1 4 1 0 2/0 1 3 1 1/3 0 1 5 0/1 2 1 0 6")
+B6 = sq("3 1 4 1 5 9/2 6 5 3 5 8/9 7 9 3 2 3/8 4 6 2 6 4/3 3 8 3 2 7/9 5 0 2 8 8")
+Q5 = sq(r"\f{1}{2} 1 0 0 \s{2}/1 \f{1}{3} 1 0 0/0 1 -1 1 0/0 0 1 2 1/\s{2} 0 0 1 1")
+VM = sq("1 a a^{2} a^{3}/1 b b^{2} b^{3}/1 c c^{2} c^{3}/1 d d^{2} d^{3}")
+for q, v in [(f"det({W(B5)})", M(*B5).det()), (f"det({W(B6)})", M(*B6).det()), (W(B5) + "^{-1}", M(*B5).inv()), (W(B6) + "^{-1}", M(*B6).inv()), (f"det({W(Q5)})", M(*Q5).det()), (W(Q5) + "^{-1}", M(*Q5).inv()),
+             (W(B6) + "*" + W(B6), M(*B6) ** 2), (W(B5) + "^{4}", M(*B5) ** 4), (f"tr({W(B6)})", M(*B6).trace()), (f"rank({W(B6)})", M(*B6).rank()), (f"rank({W(sq('1 2 3/4 5 6/7 8 9'))})", 2), (r"rank(\m2x4{1}{2}{3}{4}{2}{4}{6}{8})", 1),
+             (f"rank({W(sq('0 0/0 0'))})", 0), (f"det({W(VM)})", M(*VM).det()), (f"tr({W(VM)})", M(*VM).trace()), (W(sq("a b 0/c d 1/0 1 a")) + "^{-1}", M(*sq("a b 0/c d 1/0 1 a")).inv())]:
+    add("letters", q, "", many(put(w) for w in (v if hasattr(v, "shape") else [v])))
+for eqs, us in [("w+x+y+z=10|w-x+y-z=-2|2w+x-y+3z=13|w+2x+3y-z=10", "xyzw"), ("x+y=3|y+z=5|z+t=7|t+u=9|u+x=6", "xyztu"), ("2x+y=1|x+2y+z=2|y+2z+t=3|z+2t+u=4|t+2u+v=5|u+2v=6", "xyztuv"),
+                ("x+y+z=6|x y+y z+z x=11|x y z=6", "xyz"), (r"\f{x}{2}+y=1|y+\f{z}{3}=2|z-t=\f{1}{2}|x+t=0", "xyzt")]:
+    qs = eqs.split("|")
+    sols = sp.solve([read(q.split("=")[0]) - read(q.split("=")[1]) for q in qs], [NAMES[u] for u in us], dict=True)
+    add("system", rf"\q{len(qs)}" + "".join("{%s}" % q for q in qs), *[many(s_[NAMES[u]] for u in us) for s_ in sols])
+# Systems where dividing by an unknown would lose a solution, all real; found by SymPy's Groebner route.
+for eqs in ["x y=y|x^{2}+y^{2}=4", "x y=0|x+y=3", "x^{2}-y^{2}-x=0|2x y+y=0", "x(y-1)=0|y(x-2)=0", "x y=x|y^{2}=x+1", "x^{2}y=4y|x+y=5", "x y z=0|x+y=1|y+z=2"]:
+    qs = eqs.split("|")
+    us = [NAMES[u] for u in "xyz"[:len(qs)]]
+    ps = [sp.expand(read(q.split("=")[0]) - read(q.split("=")[1])) for q in qs]
+    add("system", rf"\q{len(qs)}" + "".join("{%s}" % q for q in qs), *[many(v) for v in sorted(sp.solve_poly_system(ps, *us), key=str)])
+add("none", r"\q4{x+y=1}{y+z=1}{z+t=1}{x+y+z+t=3}")
+
+# ---- ∇ in cylindrical and spherical coordinates: written out in x, y, z, differentiated there, and read along the local directions ----
+R, TH, PH, Z = NAMES["r"], NAMES["θ"], NAMES["φ"], NAMES["z"]
+rho, big = sp.sqrt(x**2 + y**2), sp.sqrt(x**2 + y**2 + z**2)
+SYSTEMS = {
+    "cyl": ({R: rho, PH: sp.atan2(y, x)}, lambda p: (p[R] * sp.cos(p[PH]), p[R] * sp.sin(p[PH]), p[Z]),
+            [sp.Matrix([x, y, 0]) / rho, sp.Matrix([-y, x, 0]) / rho, sp.Matrix([0, 0, 1])]),
+    "sph": ({R: big, TH: sp.acos(z / big), PH: sp.atan2(y, x)}, lambda p: (p[R] * sp.sin(p[TH]) * sp.cos(p[PH]), p[R] * sp.sin(p[TH]) * sp.sin(p[PH]), p[R] * sp.cos(p[TH])),
+            [sp.Matrix([x, y, z]) / big, sp.Matrix([x * z, y * z, -rho**2]) / (rho * big), sp.Matrix([-y, x, 0]) / rho]),
+}
+here = {s: at(s.name) for s in (R, TH, PH, Z)}
+
+
+def local(sys, v):
+    """A number, or a Cartesian vector's parts along the local directions, at the test point."""
+    _, place, dirs = SYSTEMS[sys]
+    p = dict(zip((x, y, z), place(here)))
+    val = lambda e: sp.N(sp.sympify(e).subs(p, simultaneous=True), 25)
+    if not hasattr(v, "shape"):
+        return many([val(v)])
+    w = [val(c) for c in v]
+    return many(sum(val(d[k]) * w[k] for k in range(3)) for d in dirs)
+
+
+for sys, fields in {"cyl": ["r^{2}sin(φ)+z", "r z cos(φ)", "ln(r)", r"\f{1}{r}", "r^{3}cos(3φ)", "e^{-r}z^{2}", r"\s{r^{2}+z^{2}}"],
+                    "sph": [r"\f{1}{r}", "r^{2}cos(θ)", "r sin(θ)cos(φ)", r"\f{cos(θ)}{r^{2}}", "e^{-r}sin(θ)sin(φ)", "r^{2}", r"\f{e^{-r}}{r}", "r^{2}sin(θ)^{2}sin(2φ)"]}.items():
+    for f in fields:
+        g = read(f).subs(SYSTEMS[sys][0], simultaneous=True)
+        add("letters", f"grad{sys}({f})", "", local(sys, grad(g)))
+        add("letters", f"lap{sys}({f})", "", local(sys, div(grad(g))))
+for sys, fields in {"cyl": [["r", "0", "z"], ["0", "r", "0"], ["0", r"\f{1}{r}", "0"], ["r^{2}cos(φ)", "r z sin(φ)", "z^{2}"], ["z", "r φ", "r^{2}"], ["cos(φ)", "-sin(φ)", "0"]],
+                    "sph": [["r", "0", "0"], [r"\f{1}{r^{2}}", "0", "0"], ["0", "0", "r sin(θ)"], ["r cos(θ)", "r sin(θ)", "0"], ["sin(φ)", "cos(θ)cos(φ)", "r"], [r"\f{2cos(θ)}{r^{3}}", r"\f{sin(θ)}{r^{3}}", "0"], ["r^{2}", "r θ", "r φ sin(θ)"]]}.items():
+    for F in fields:
+        G = sp.zeros(3, 1)
+        for k, d in enumerate(SYSTEMS[sys][2]):
+            G += read(F[k]).subs(SYSTEMS[sys][0], simultaneous=True) * d
+        add("letters", f"div{sys}({W((3, F))})", "", local(sys, div(G)))
+        add("letters", f"curl{sys}({W((3, F))})", "", local(sys, curl(G)))
+        add("letters", f"lap{sys}({W((3, F))})", "", local(sys, sp.Matrix([div(grad(c_)) for c_ in G])))
+for q in ["gradsph(x^{2})", "gradcyl(r θ)", r"divsph(\m2x1{r}{θ})", "divcyl(r)"]:
+    add("refused", q, "")
 
 open(f"{out}/known.tsv", "w").write("\n".join(rows) + "\n")
 print(len(rows), "known answers")

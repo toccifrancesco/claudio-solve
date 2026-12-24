@@ -1,6 +1,5 @@
 package dev.claudio.solve.edit
 
-import dev.claudio.solve.cas.ANY_K
 import dev.claudio.solve.cas.nodes
 import dev.claudio.solve.cas.symbols
 import dev.claudio.solve.math.E
@@ -59,7 +58,10 @@ object Show {
 
     /** −(2a−1) is better said (1−2a): the bracket that takes the minus sign in, if that saves one. */
     private fun flippable(v: Expr): Sum? {
-        val sum = (v as? Prod)?.factors?.filterIsInstance<Sum>()?.singleOrNull() ?: return null
+        val factors = (v as? Prod)?.factors ?: listOf(v)
+        // −1/(x−1) is 1/(1−x).
+        val sum = factors.filterIsInstance<Sum>().let { if (it.size > 1 || v is Sum) return null else it.singleOrNull() }
+            ?: factors.filter { it is Pow && it.base is Sum && it.exp is Num && it.exp.isRealOne(-1) }.map { (it as Pow).base as Sum }.singleOrNull() ?: return null
         val minuses = sum.terms.count { it.unsigned().first }
         return sum.takeIf { minuses > 0 && sum.terms.size - minuses < minuses + 1 }
     }
@@ -71,16 +73,18 @@ object Show {
 
     /** 1−x² and b²−4ac rather than −x²+1; longer polynomials in one letter keep their order. */
     private fun positiveFirst(list: List<Expr>): List<Expr> {
-        if (list.isEmpty() || !list[0].unsigned().first || list.all { it.isConst() }) return list
+        if (list.isEmpty() || !list[0].unsigned().first) return list
+        // π−1, but −1+2i stays as complex numbers are written.
+        if (list.all { it.isConst() }) return if (list.any { t -> t.nodes().any { it is Num && !it.isReal } }) list else list.indexOfFirst { !it.unsigned().first }.let { i -> if (i < 0) list else listOf(list[i]) + list.filterIndexed { k, _ -> k != i } }
         val letters = list.flatMap { it.symbols() }.distinct().size
         if (list.size > 2 && letters < 2) return list
-        val i = list.indexOfFirst { t -> !t.unsigned().first && t.nodes().none { it is Sym && it.name == ANY_K || it is Pow && it.exp is Num && !it.exp.re.isInt } }
+        val i = list.indexOfFirst { t -> !t.unsigned().first && t.nodes().none { it is Sym && it.whole || it is Pow && it.exp is Num && !it.exp.re.isInt } }
         return if (i < 0) list else listOf(list[i]) + list.filterIndexed { k, _ -> k != i }
     }
 
     private fun degree(e: Expr): Double = when (e) {
         // The "any whole number" of periodic solutions comes last.
-        is Sym -> if (e.name == ANY_K) -1.0 else 1.0
+        is Sym -> if (e.whole) -1.0 else 1.0
         is Pow -> if (e.exp is Num && e.exp.isReal) degree(e.base) * e.exp.re.toDouble() else if (e.isConst()) 0.0 else 0.5
         is Prod -> e.factors.sumOf(::degree)
         is Sum -> e.terms.maxOf(::degree)
@@ -92,7 +96,7 @@ object Show {
     private fun rank(e: Expr): Int {
         val b = if (e is Pow) e.base else e
         return when {
-            e.isConst() -> 0
+            e.isConst() || b == Num.MINUS -> 0
             b is Sym -> 1
             b is Sum -> 2
             e is Pow && !(e.exp is Num) -> 3
@@ -137,10 +141,10 @@ object Show {
     private fun Row.product(e: Expr, flip: Sum? = null) {
         val (k, rest) = e.split()
         val factors = if (rest is Prod) rest.factors else listOf(rest)
-        val (below, above) = factors.partition { it is Pow && it.base != E && it.exp is Num && it.exp.isReal && it.exp.re.sign < 0 }
+        val (below, above) = factors.partition { it is Pow && (it.base != E && it.exp is Num && it.exp.isReal && it.exp.re.sign < 0 || it.base is Num && it !== e && it.exp !is Num && it.exp.unsigned().first) }
         val pureNumber = k.isReal || k.re.isZero
         val mag = if (k.isReal) k.re else if (k.re.isZero) k.im else Rat.ONE
-        val down = below.map { (it as Pow).let { p -> if ((p.exp as Num).isRealOne(-1)) p.base else Power(p.base, -p.exp) } }
+        val down = below.map { (it as Pow).let { p -> if (p.exp.let { x -> x is Num && x.isRealOne(-1) }) (if (p.base === flip) -p.base else p.base) else Power(p.base, -p.exp) } }
         val top: Row.() -> Unit = {
             if (!pureNumber) paren(k)
             else if (mag.n != BigInteger.ONE) digits(mag.n)
@@ -160,7 +164,7 @@ object Show {
         })
     }
 
-    private class Power(val base: Expr, val exp: Num)
+    private class Power(val base: Expr, val exp: Expr)
     private fun Num.isRealOne(v: Long) = isReal && re == Rat.of(v)
 
     /** Roots of the same index share one root sign: √2·√3 is written √6. */
@@ -170,12 +174,15 @@ object Show {
             val under = group.fold(BigInteger.ONE) { p, f -> (f as Pow).let { p * (it.base as Num).re.n.pow((it.exp as Num).re.n.toInt()) } }
             if (d == BigInteger.TWO) box(BoxKind.SQRT, { digits(under) }) else box(BoxKind.ROOT, { digits(d) }, { digits(under) })
         }
-        others.sortedWith(compareBy({ rank(it) }, { it.key })).forEach { if (it === flip) paren(-it) else factor(it) }
+        others.sortedWith(compareBy({ rank(it) }, { if (it is Sum) it.terms.size else 0 }, { if (it is Sum) size(it) else 0.0 }, { it.key })).forEach { if (it === flip) paren(-it) else factor(it) }
     }
+
+    /** n(n+1)(2n+1): the plainest bracket first. */
+    private fun size(e: Sum): Double = e.terms.minBy { -degree(it) }.split().first.let { if (it.isReal) it.re.abs().toDouble() else 0.0 }
 
     /** A dot where two things would otherwise read as one: 2·3ˣ, not 23ˣ. */
     private fun Row.gap(next: Expr) {
-        val startsWithDigit = next is Num || next is Pow && next.base is Num && (next.exp as? Num)?.re != Rat.HALF
+        val startsWithDigit = next is Num || next is Pow && next.base is Num && next.base.isReal && next.base.re.sign > 0 && (next.exp as? Num)?.re != Rat.HALF
         if (!isEmpty && startsWithDigit) put("×")
     }
 
@@ -209,6 +216,13 @@ object Show {
             box(BoxKind.SUP, { expr(e) })
             return paren(b.arg)
         }
+        // ln²|x|: written after the bars, the square would belong to them.
+        if (b is Fn && b.arg is Fn && b.arg.f == F.ABS && b.f !in listOf(F.ABS, F.FACT, F.RE, F.IM) && !(e is Num && e.isOne)) {
+            if (e !is Num || e.re.sign <= 0) { paren(b); box(BoxKind.SUP, { expr(e) }); return }
+            put(b.f.label)
+            box(BoxKind.SUP, { expr(e) })
+            return atom(b.arg)
+        }
         if (b is Sum || b is Prod || b is Pow || b is Num && !(b.isReal && b.re.isInt && b.re.sign > 0)) paren(b) else atom(b)
         if (!(e is Num && e.isOne)) box(BoxKind.SUP, { expr(e) })
     }
@@ -221,7 +235,7 @@ object Show {
             E -> put("e")
             is Fn -> when (e.f) {
                 F.ABS -> box(BoxKind.ABS, { expr(e.arg) })
-                F.FACT -> { paren(e.arg); put("!") }
+                F.FACT -> { if (e.arg is Sym) put(e.arg.name) else paren(e.arg); put("!") }
                 F.RE -> { put("Re"); paren(e.arg) }
                 F.IM -> { put("Im"); paren(e.arg) }
                 else -> {

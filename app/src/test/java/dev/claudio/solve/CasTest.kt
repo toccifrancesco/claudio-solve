@@ -19,7 +19,7 @@ import org.junit.Test
 
 class CasTest {
     private fun expr(t: String): Expr = Parser(Tokens.read(t), Env()).parse()
-    private fun run(t: String, x: String? = null): Result = Budget.within(8000) { Solver.run(Tokens.read(t), Env(), x) }
+    private fun run(t: String, x: String? = null): Result = Budget.within(8000) { Solver.run(Tokens.read(t), Env(), listOfNotNull(x)) }
     private fun out(t: String, x: String? = null): String = try {
         run(t, x).let { r ->
             if (r.lines.isNotEmpty() || r.note != null) r.lines.joinToString(" ; ") { it.exact.toString() } + (r.note?.let { " [$it]" } ?: "")
@@ -45,6 +45,24 @@ class CasTest {
         "ln(e^{x})" to "x",
         "\\f{1}{x}+\\f{1}{x+1}-\\f{2x+1}{x^{2}+x}" to "0",
         "a sinh(x)" to "a sinh(x)",
+    )
+
+    @Test fun moreLetters() = table(
+        "V=R I" to "I=\\f{V}{R}",
+        "ln(\\a{x})ln(\\a{x})" to "ln^{2}\\a{x}",
+        "\\a{\\f{1}{1+iω R C}}" to "\\f{1}{\\s{C^{2}R^{2}ω^{2}+1}}",
+        "sin(k)=1" to "k=\\f{π}{2}+2πn [n IS ANY WHOLE NUMBER]",
+        "\\q2{x y=y}{x^{2}+y^{2}=4}" to "x=-2,y=0 ; x=2,y=0 ; x=1,y=-\\s{3} ; x=1,y=\\s{3}",
+    )
+
+    @Test fun curvedCoordinates() = table(
+        "gradsph(r^{2}cos(θ))" to "\\m3x1{2r cos(θ)}{-r sin(θ)}{0}",
+        "lapsph(\\f{1}{r})" to "0",
+        "divcyl(\\m3x1{r}{0}{z})" to "3",
+        "curlcyl(\\m3x1{0}{r}{0})" to "\\m3x1{0}{0}{2}",
+        "gradcyl(\\s{r^{2}})" to "\\m3x1{1}{0}{0}",
+        "gradsph(x)" to "!USE r, θ, φ HERE, NOT x",
+        "divsph(\\m2x1{r}{θ})" to "!NEEDS 3 COMPONENTS: r, θ, φ",
     )
 
     @Test fun euler() = table(
@@ -195,6 +213,37 @@ class CasTest {
             r.steps.forEach { st -> println("  ${st.title}   {${st.formula}}"); st.math.forEach { println("      $it"); Tokens.read(it) } }
             assertTrue(q, r.steps.isNotEmpty())
         }
+    }
+
+    /** Not a check: what the new things look like, to be read by a person. */
+    /** How the answers look; whether they are right is checked in KnownTest. */
+    @Test fun analysis() = table(
+        "\\L{x}{0}{\\f{sin(x)}{x}}" to "1",
+        "\\L{n}{∞}{(1+\\f{1}{n})^{n}}" to "e",
+        "\\S{k}{1}{n}{k^{2}}" to "\\f{n(n+1)(2n+1)}{6}",
+        "\\S{k}{1}{∞}{\\f{1}{k^{2}}}" to "\\f{π^{2}}{6}",
+        "\\S{k}{0}{n}{2^{k}}" to "2^{n+1}-1",
+        "\\P{k}{1}{n}{k}" to "n!",
+        "\\R{z}{0}{\\f{e^{z}}{z^{2}}}" to "1",
+        "x^{2}-5x+6>0" to "x<2 ; x>3",
+        "x^{2}-5x+6≤0" to "2≤x≤3",
+        "x^{2}+1<0" to "[NO SOLUTION]",
+        "s^{2}+2ζ ω s+ω^{2}=0" to "s=-ω(ζ+\\s{ζ^{2}-1}) ; s=ω(-ζ+\\s{ζ^{2}-1})",
+        "poles(\\f{s+1}{(s+1)(s+2)})" to "\"pole \"s=-2,\"Res\"=1 [s = -1: A ZERO AND A POLE CANCEL OUT]",
+        "poles(\\f{sin(z)}{z})" to "\"zero \"z=πk [k IS ANY WHOLE NUMBER BUT 0]",
+    )
+
+    @Test fun gallery() {
+        fun see(q: String, complex: String = "") = try {
+            val r = Budget.within(6000) { Solver.run(Tokens.read(q), Env(complex = complex.split(",").toSet() - "")) }
+            println("GAL $q" + (if (complex.isEmpty()) "" else "   [$complex complex]"))
+            r.lines.forEach { println("GAL      ${it.exact}   ≈ ${it.decimal}   ${it.plain ?: ""}") }
+            println("GAL    = ${r.exact} ${r.decimal} note=${r.note} about=${r.about} forms=${r.forms.map { "${it.first}: ${it.second}" }}")
+            r.steps.forEach { st -> println("GAL        · ${st.title} {${st.formula}} ${st.math}") }
+        } catch (e: MathError) { println("GAL $q → !${e.message}") }
+        for (q in listOf("eig(\\m2x2{2}{1}{1}{2})", "eig(\\m2x2{1}{2}{3}{4})", "eig(\\m3x3{4}{1}{-1}{2}{5}{-2}{1}{1}{2})", "eig(\\m2x2{1}{1}{0}{1})", "eig(\\m3x3{1}{2}{3}{4}{5}{6}{7}{8}{10})", "eig(\\m2x2{a}{b}{c}{d})", "eig(\\m2x2{0}{-1}{1}{0})",
+            "gradsph(r^{2}cos(θ))", "curlcyl(\\m3x1{0}{r}{0})", "lapsph(\\f{1}{r})", "divsph(\\m3x1{\\f{1}{r^{2}}}{0}{0})", "grad(r^{2})", "\\q2{x y=y}{x^{2}+y^{2}=4}", "\\a{\\f{1}{1+iω R C}}", "arg(\\f{1}{1+iω R C})", "Re(\\f{1}{1+iω R C})", "V=R I", "rank(\\m2x2{1}{2}{2}{4})", "sin(k)=\\f{1}{2}")) see(q)
+        for (q in listOf("z+2conj(z)=3+i", "e^{z}=-1", "sin(z)=2", "z^{3}=8i", "z conj(z)", "e^{z}", "\\a{z}=2", "\\d{z}{\\a{z}}", "\\i{\\f{1}{z}}{z}", "Re(z^{2})", "\\s{z^{2}}", "z e^{z}=1")) see(q, "z")
     }
 
     @Test fun readsBackWhatItWrites() {

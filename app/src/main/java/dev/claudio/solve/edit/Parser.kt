@@ -1,15 +1,38 @@
 package dev.claudio.solve.edit
 
+import dev.claudio.solve.cas.diff
+import dev.claudio.solve.cas.prime
+import dev.claudio.solve.cas.expand
+import dev.claudio.solve.math.plus
+import dev.claudio.solve.math.prod
+import dev.claudio.solve.cas.fourierSeries
+import dev.claudio.solve.cas.Harmonics
+import dev.claudio.solve.cas.Fourier
+import dev.claudio.solve.cas.Laplace
+import dev.claudio.solve.cas.Approach
+import dev.claudio.solve.cas.Coords
+import dev.claudio.solve.cas.Eigen
+import dev.claudio.solve.cas.End
 import dev.claudio.solve.cas.INFINITY
+import dev.claudio.solve.cas.Nabla
 import dev.claudio.solve.cas.Ops
+import dev.claudio.solve.cas.Series1
+import dev.claudio.solve.cas.Side
+import dev.claudio.solve.cas.Total
 import dev.claudio.solve.cas.Trace
+import dev.claudio.solve.cas.approach
 import dev.claudio.solve.cas.approximate
 import dev.claudio.solve.cas.at
 import dev.claudio.solve.cas.definite
 import dev.claudio.solve.cas.derive
+import dev.claudio.solve.cas.eigen
 import dev.claudio.solve.cas.integrate
+import dev.claudio.solve.cas.productOf
+import dev.claudio.solve.cas.residue
 import dev.claudio.solve.cas.s
 import dev.claudio.solve.cas.simplify
+import dev.claudio.solve.cas.sumOf
+import dev.claudio.solve.cas.symbols
 import dev.claudio.solve.math.E
 import dev.claudio.solve.math.Expr
 import dev.claudio.solve.math.F
@@ -23,6 +46,7 @@ import dev.claudio.solve.math.Unfinished
 import dev.claudio.solve.math.div
 import dev.claudio.solve.math.fn
 import dev.claudio.solve.math.log
+import dev.claudio.solve.math.minus
 import dev.claudio.solve.math.nthRoot
 import dev.claudio.solve.math.pow
 import dev.claudio.solve.math.sqrt
@@ -31,9 +55,27 @@ import dev.claudio.solve.math.unaryMinus
 import java.math.BigDecimal
 import java.math.BigInteger
 
-/** [trace] collects the steps; [approximate] is set when some part of the result is only a number. */
-class Env(val degrees: Boolean = false, val ans: Expr = Num.ZERO, val trace: Trace = Trace()) {
+/**
+ * [complex] are the letters declared complex. [trace] collects the steps; [approximate] is set when some part
+ * of the result is only a number, [about] says what the result's components are, [eigen] keeps what eig found.
+ */
+class Env(val degrees: Boolean = false, val ans: Expr = Num.ZERO, val trace: Trace = Trace(), val complex: Set<String> = emptySet()) {
     var approximate = false
+    /** While a differential equation is read: its unknown, y, and what y depends on. */
+    var unknown: String? = null
+    var along = "x"
+    /** Fourier in hertz: X(f) instead of X(ω). */
+    var hertz = false
+    var about: String? = null
+    var eigen: List<Eigen>? = null
+    /** Set for a limit, a sum or a series that is all there is on the line: it may end in something that isn't a value. */
+    var alone = false
+    var limit: Approach? = null
+    var total: Total? = null
+    var series: Row? = null
+    var harmonics: Harmonics? = null
+    /** Everything that was divided by, as typed: x/x is 1, but not at 0. */
+    val divisors = mutableListOf<Expr>()
 }
 
 /**
@@ -79,7 +121,7 @@ class Parser(private val row: Row, private val env: Env) {
             val v = combination().first
             acc = when (op) {
                 "×" -> Ops.mul(acc, v, env.trace)
-                "÷" -> Ops.over(acc, v, env.trace)
+                "÷" -> Ops.over(acc, v.also(env.divisors::add), env.trace)
                 "•" -> Ops.dot(acc, v, env.trace)
                 else -> mod(acc, v)
             }
@@ -134,7 +176,7 @@ class Parser(private val row: Row, private val env: Env) {
         if (it is Box) {
             i++
             return when (it.kind) {
-                BoxKind.FRAC -> Ops.over(slot(it.slots[0]), slot(it.slots[1]), env.trace)
+                BoxKind.FRAC -> Ops.over(slot(it.slots[0]), slot(it.slots[1]).also(env.divisors::add), env.trace)
                 BoxKind.SQRT -> sqrt(scalar(slot(it.slots[0])))
                 BoxKind.ROOT -> nthRoot(scalar(slot(it.slots[0])), scalar(slot(it.slots[1])))
                 BoxKind.ABS -> Ops.bars(slot(it.slots[0]), env.trace)
@@ -143,7 +185,11 @@ class Parser(private val row: Row, private val env: Env) {
                 BoxKind.SYSTEM -> throw MathError("A SYSTEM STANDS ON ITS OWN")
                 BoxKind.INTEGRAL -> integrate(slot(it.slots[0]), variable(it.slots[1]), env.trace) ?: throw MathError("NO FORMULA FOUND")
                 BoxKind.AREA -> area(it)
-                BoxKind.DERIVATIVE -> derive(slot(it.slots[1]), variable(it.slots[0]), env.trace)
+                BoxKind.DERIVATIVE -> {
+                    val x = variable(it.slots[0])
+                    val f = slot(it.slots[1])
+                    if (env.unknown != null && x == env.along) follow(scalar(f), x) else derive(f, x, env.trace)
+                }
                 BoxKind.SLOPE -> {
                     val x = variable(it.slots[0])
                     val d = derive(slot(it.slots[1]), x, env.trace)
@@ -151,7 +197,16 @@ class Parser(private val row: Row, private val env: Env) {
                     simplify(d.at(x, p)).also { v -> env.trace.add("put in the point", null, "$x=${s(p)}", s(v)) }
                 }
                 BoxKind.SUP -> throw Unfinished()
-                BoxKind.SUB, BoxKind.SUM, BoxKind.LIMIT -> throw MathError("SYNTAX")
+                BoxKind.SUM, BoxKind.PRODUCT -> total(it)
+                BoxKind.LIMIT -> limit(it)
+                BoxKind.TAYLOR -> taylor(it)
+                BoxKind.RESIDUE -> {
+                    val z = variable(it.slots[0])
+                    residue(scalar(slot(it.slots[2])), z, scalar(slot(it.slots[1])), env.trace)
+                }
+                BoxKind.SUB -> throw MathError("SYNTAX")
+                BoxKind.HARMONICS -> harmonics(it)
+                BoxKind.FACTORS -> factors(it)
             }
         }
         val t = (it as Glyph).t
@@ -162,12 +217,30 @@ class Parser(private val row: Row, private val env: Env) {
             "e" -> E
             "i" -> Num.I
             Tokens.ANS -> env.ans
-            in Tokens.variables -> Sym(t)
+            in Tokens.variables -> if (t == env.unknown) unknown(t) else Sym(t)
+            Tokens.PRIME -> throw MathError("′ GOES RIGHT AFTER THE UNKNOWN, AS IN y′")
             INFINITY -> throw MathError("∞ ONLY WORKS AS A LIMIT")
             "(" -> inside()
             in Tokens.functions -> call { a -> apply(t, a) }
-            else -> throw if (peek() == null) Unfinished() else MathError("SYNTAX")
+            // C₁, C₂: the constants a differential equation leaves.
+            else -> if (t[0] == 'C' && t.length > 1) Sym(t) else throw if (peek() == null) Unfinished() else MathError("SYNTAX")
         }
+    }
+
+    /** y, y′, y″…, each a letter of its own; "y(x)" is y as well. */
+    private fun unknown(y: String): Expr {
+        var k = 0
+        while (peekT() == Tokens.PRIME) { k++; i++ }
+        val of = row.items.subList(i, minOf(i + 3, row.items.size)).map { (it as? Glyph)?.t }
+        if (of == listOf("(", env.along, ")")) i += 3
+        return Sym(prime(y, k))
+    }
+
+    /** d/dx of something with y in it: y′ comes out wherever y was. */
+    private fun follow(f: Expr, x: String): Expr {
+        val y = env.unknown!!
+        val orders = f.symbols().filter { it.startsWith(y) && it.drop(y.length).all { c -> c == '′' } }.map { it.length - y.length }
+        return simplify(diff(f, x) + orders.map { k -> diff(f, prime(y, k)) * Sym(prime(y, k + 1)) }.fold(Num.ZERO as Expr) { a, b -> a + b })
     }
 
     private fun scalar(e: Expr) = if (e is Mat) throw MathError("NEEDS A NUMBER, NOT A VECTOR") else e
@@ -184,6 +257,77 @@ class Parser(private val row: Row, private val env: Env) {
             listOf("−", INFINITY) -> -Sym(INFINITY)
             else -> scalar(slot(r))
         }
+    }
+
+    /** Only the outermost box is on its own: what it holds has to have a value. */
+    private fun alone() = env.alone.also { env.alone = false }
+
+    private fun limit(b: Box): Expr {
+        val alone = alone()
+        val x = variable(b.slots[0])
+        val p = b.slots[1]
+        val mark = (p.items.lastOrNull() as? Glyph)?.t?.takeIf { it in Tokens.sides }
+        val point = if (mark == null) p else Row().also { r -> p.items.dropLast(1).forEach { i -> r.add(i.copy()) } }
+        val r = approach(slot(b.slots[2]), x, bound(point), Side.entries.first { it.mark == (mark ?: "") }, env.trace)
+        env.about = r.note
+        if (alone) env.limit = r
+        (r.end as? End.At)?.let { return it.value }
+        if (alone) return Num.ZERO
+        throw MathError(if (r.end is End.Infinite) "THE LIMIT IS INFINITE" else "NO LIMIT")
+    }
+
+    private fun total(b: Box): Expr {
+        val alone = alone()
+        val k = variable(b.slots[0])
+        val lo = bound(b.slots[1])
+        val hi = bound(b.slots[2])
+        val f = slot(b.slots[3])
+        val r = if (b.kind == BoxKind.SUM) sumOf(f, k, lo, hi, env.trace) else productOf(f, k, lo, hi, env.trace)
+        if (r.approx) env.approximate = true
+        env.about = r.note
+        if (alone) env.total = r
+        return r.value ?: if (alone) Num.ZERO else throw MathError(if (r.converges) "NO VALUE TO GO ON WITH" else "DOES NOT CONVERGE")
+    }
+
+    private fun taylor(b: Box): Expr {
+        val alone = alone()
+        val x = variable(b.slots[0])
+        val a = scalar(slot(b.slots[1]))
+        val n = (slot(b.slots[2]) as? Num)?.takeIf { it.isReal && it.re.isInt }?.re?.intOrNull()?.takeIf { it in 0..30 } ?: throw MathError("THE ORDER GOES FROM 0 TO 30")
+        val (value, text, note) = Series1(scalar(slot(b.slots[3])), x, a, n).run(env.trace)
+        env.about = note
+        if (alone) env.series = Tokens.read(text)
+        return value
+    }
+
+    private fun harmonics(b: Box): Expr {
+        val alone = alone()
+        val t = variable(b.slots[0])
+        val lo = scalar(slot(b.slots[1]))
+        val hi = scalar(slot(b.slots[2]))
+        val n = (slot(b.slots[3]) as? Num)?.takeIf { it.isReal && it.re.isInt }?.re?.intOrNull()?.takeIf { it in 0..50 } ?: throw MathError("FROM 0 TO 50 HARMONICS")
+        val r = fourierSeries(scalar(slot(b.slots[4])), t, lo, hi, n, env.trace)
+        if (alone) env.harmonics = r
+        if (r.approx) env.approximate = true
+        return r.partial
+    }
+
+    /** K(s−z₁)(s−z₂)…/((s−p₁)(s−p₂)…): the lists may be empty, −1±2i is two at once. */
+    private fun factors(b: Box): Expr {
+        val s = Sym("s")
+        /** The factors s − z, a conjugate pair as one of the second degree. */
+        fun list(r: Row): List<Expr> {
+            if (r.isEmpty) return emptyList()
+            val cuts = listOf(-1) + r.items.indices.filter { (r.items[it] as? Glyph)?.t == "," } + r.items.size
+            return cuts.zipWithNext().flatMap { (from, to) ->
+                fun one(sign: String?) = Row().also { o -> r.items.subList(from + 1, to).forEach { i -> o.add(if (sign != null && (i as? Glyph)?.t == "±") Glyph(sign) else i.copy()) } }
+                val both = r.items.subList(from + 1, to).any { (it as? Glyph)?.t == "±" }
+                if (both) scalar(slot(one("+"))).let { p -> scalar(slot(one("−"))).let { q -> listOf(expand((s - p) * (s - q))) } }
+                else listOf(s - scalar(slot(one(null))))
+            }
+        }
+        val gain = if (b.slots[2].isEmpty) Num.ONE else scalar(slot(b.slots[2]))
+        return gain * prod(list(b.slots[0])) / prod(list(b.slots[1])).also(env.divisors::add)
     }
 
     private fun area(b: Box): Expr {
@@ -237,10 +381,17 @@ class Parser(private val row: Row, private val env: Env) {
     private fun apply(name: String, a: Expr): Expr {
         when (name) {
             "det" -> return Ops.det(a, env.trace)
-            "grad" -> return Ops.gradient(a, env.trace)
-            "div" -> return Ops.divergence(a, env.trace)
-            "curl" -> return Ops.curl(a, env.trace)
-            "lap" -> return Ops.laplacian(a, env.trace)
+            "tr" -> return Ops.trace(a, env.trace)
+            "rank" -> return Ops.rank(a, env.trace)
+            "eig" -> {
+                val found = eigen(Ops.square(a), env.trace)
+                if (found.any { it.approx }) env.approximate = true
+                env.eigen = found
+                return Mat.vector(found.flatMap { e -> List(e.times) { e.value } })
+            }
+            in Tokens.nablas -> return nabla(name, a)
+            "poles", "bode", "nyquist" -> throw MathError("${name.uppercase()} STAND${if (name == "poles") "" else "S"} ON ${if (name == "poles") "THEIR" else "ITS"} OWN")
+            in Tokens.transforms -> return transform(name, scalar(a))
         }
         scalar(a)
         val unit = if (env.degrees) Pi / Num.of(180) else Num.ONE
@@ -263,8 +414,45 @@ class Parser(private val row: Row, private val env: Env) {
             "Re" -> fn(F.RE, a)
             "Im" -> fn(F.IM, a)
             "conj" -> fn(F.CONJ, a)
+            "step" -> fn(F.STEP, a)
+            "delta" -> fn(F.DELTA, a)
+            "delta1" -> fn(F.DELTA1, a)
+            "delta2" -> fn(F.DELTA2, a)
             else -> throw MathError("SYNTAX")
         }
+    }
+
+    private fun transform(name: String, a: Expr): Expr {
+        val names = a.symbols()
+        val spectrum = if (env.hertz) "f" else "ω"
+        // Time is t, or whatever letter there is when there is no t.
+        val time = if ("t" in names) "t" else names.firstOrNull { it != "s" && it != spectrum } ?: "t"
+        val r = when (name) {
+            "laplace" -> Laplace.forward(a, time, "s", env.trace)
+            "ilaplace" -> Laplace.back(a, if ("s" !in names && "p" in names) "p" else "s", "t", env.trace)
+            "fourier" -> Fourier.forward(a, time, spectrum, env.hertz, env.trace)
+            else -> Fourier.back(a, spectrum, "t", env.hertz, env.trace)
+        }
+        if (r.approx) env.approximate = true
+        env.about = r.note
+        return r.value
+    }
+
+    private fun nabla(name: String, a: Expr): Expr {
+        val coords = Coords.of(name)
+        val n = Nabla(coords, env.trace)
+        val r = when (name.removeSuffix(coords.suffix)) {
+            "grad" -> n.gradient(a)
+            "div" -> n.divergence(a)
+            "curl" -> n.curl(a)
+            else -> n.laplacian(a)
+        }
+        env.about = when {
+            coords != Coords.CARTESIAN -> if (r is Mat) "COMPONENTS ALONG ${coords.letters.joinToString(", ")}" else null
+            // r² has no gradient in x, y, z: say why it comes out 0.
+            else -> a.symbols().filter { it == "r" || it == "θ" || it == "φ" }.takeIf { it.isNotEmpty() }?.let { "${it.joinToString(", ")} COUNTED AS CONSTANT: ∇ IS IN x, y, z" }
+        }
+        return r
     }
 
     private fun mod(a: Expr, b: Expr): Expr {
@@ -273,6 +461,8 @@ class Parser(private val row: Row, private val env: Env) {
     }
 
     private fun choose(n: Expr, k: Expr, ordered: Boolean): Expr {
+        if (n !is Mat && k !is Mat && (n.symbols() + k.symbols()).isNotEmpty())
+            return fn(F.FACT, n) / fn(F.FACT, n - k) / (if (ordered) Num.ONE else fn(F.FACT, k))
         val a = (n as? Num)?.takeIf { it.isReal }?.re?.intOrNull()
         val b = (k as? Num)?.takeIf { it.isReal }?.re?.intOrNull()
         if (a == null || b == null || a < 0 || b < 0) throw MathError("NEEDS WHOLE NUMBERS")

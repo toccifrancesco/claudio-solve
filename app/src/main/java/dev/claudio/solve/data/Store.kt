@@ -17,7 +17,7 @@ class Saved(
     /** What the tools page was showing, by name. */
     val tools: Map<String, String> = emptyMap(),
 ) {
-    class Line(val asked: String, val exact: String?, val decimal: String, val rounded: Boolean, val value: String, val note: String?)
+    class Line(val asked: String, val exact: String?, val decimal: String, val rounded: Boolean, val value: String, val note: String?, val complex: String = "")
 }
 
 /** The tape and the line being typed, in one small file. */
@@ -30,7 +30,7 @@ class Store(context: Context) {
         Saved(
             o.getString("typed"), o.optString("mode").ifEmpty { if (o.optBoolean("sci")) "SCI" else "BASIC" }, o.optString("imaginary", "j"), o.getBoolean("degrees"), o.getBoolean("exactFirst"), o.getString("ans"),
             (0 until t.length()).map { i ->
-                t.getJSONObject(i).let { Saved.Line(it.getString("q"), it.optString("x").ifEmpty { null }, it.getString("d"), it.getBoolean("r"), it.getString("v"), it.optString("n").ifEmpty { null }) }
+                t.getJSONObject(i).let { Saved.Line(it.getString("q"), it.optString("x").ifEmpty { null }, it.getString("d"), it.getBoolean("r"), it.getString("v"), it.optString("n").ifEmpty { null }, it.optString("c")) }
             },
             o.optJSONObject("tools")?.let { m -> m.keys().asSequence().associateWith { m.getString(it) } } ?: emptyMap(),
         )
@@ -39,7 +39,7 @@ class Store(context: Context) {
     fun save(s: Saved) {
         val o = JSONObject()
             .put("typed", s.typed).put("mode", s.mode).put("imaginary", s.imaginary).put("degrees", s.degrees).put("exactFirst", s.exactFirst).put("ans", s.ans)
-            .put("tape", JSONArray(s.tape.map { JSONObject().put("q", it.asked).put("x", it.exact ?: "").put("d", it.decimal).put("r", it.rounded).put("v", it.value).put("n", it.note ?: "") }))
+            .put("tape", JSONArray(s.tape.map { JSONObject().put("q", it.asked).put("x", it.exact ?: "").put("d", it.decimal).put("r", it.rounded).put("v", it.value).put("n", it.note ?: "").put("c", it.complex) }))
             .put("tools", JSONObject(s.tools))
         val out = file.startWrite()
         try {

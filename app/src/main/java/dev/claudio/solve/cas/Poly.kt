@@ -127,35 +127,38 @@ class Poly(coeffs: List<Rat>) {
         return Ints.factor(n).fold(listOf(BigInteger.ONE)) { acc, (p, k) -> acc.flatMap { d -> (0..k).map { d * p.pow(it) } } }
     }
 
-    /** All complex roots at once (Durand–Kerner), for polynomials with no formula. */
-    fun numericRoots(): List<Cx> {
-        val a = monic().c.map { it.toDouble() }
-        val n = degree
-        val radius = 1 + (a.dropLast(1).maxOfOrNull { kotlin.math.abs(it) } ?: 0.0)
-        fun f(z: Cx) = a.foldRight(Cx.ZERO) { k, acc -> acc * z + Cx(k) }
-        var z = List(n) { k -> (Cx(0.0, 2 * Math.PI * k / n + 0.4).exp()) * Cx(minOf(radius, 3.0)) }
-        repeat(500) {
-            var moved = 0.0
-            val next = z.toMutableList()
-            for (i in 0 until n) {
-                var d = Cx.ONE
-                for (j in 0 until n) if (j != i) d *= next[i] - next[j]
-                val step = f(next[i]) / d
-                next[i] = next[i] - step
-                moved = maxOf(moved, step.mod)
-            }
-            z = next
-            if (moved < 1e-15 * radius) return@repeat
-        }
-        return z.map { if (kotlin.math.abs(it.im) < 1e-10 * (1 + it.mod)) Cx(it.re) else it }
-            .sortedWith(compareBy({ !it.isReal }, { it.re }, { it.im }))
-    }
+    /** For polynomials with no formula. */
+    fun numericRoots(): List<Cx> = polyRoots(monic().c.map { Cx(it.toDouble()) })
 
     companion object {
         val ONE = Poly(listOf(Rat.ONE))
         fun of(e: Expr, x: String): Poly? =
             coeffs(e, x)?.map { (it as? Num)?.takeIf { n -> n.isReal }?.re ?: return null }?.let(::Poly)
     }
+}
+
+/** All complex roots at once (Durand–Kerner); coefficients lowest power first. */
+fun polyRoots(coefficients: List<Cx>): List<Cx> {
+    val a = coefficients.map { it / coefficients.last() }
+    val n = a.size - 1
+    val radius = 1 + (a.dropLast(1).maxOfOrNull { it.mod } ?: 0.0)
+    fun f(z: Cx) = a.foldRight(Cx.ZERO) { k, acc -> acc * z + k }
+    var z = List(n) { k -> (Cx(0.0, 2 * Math.PI * k / n + 0.4).exp()) * Cx(minOf(radius, 3.0)) }
+    for (turn in 0 until 500) {
+        var moved = 0.0
+        val next = z.toMutableList()
+        for (i in 0 until n) {
+            var d = Cx.ONE
+            for (j in 0 until n) if (j != i) d *= next[i] - next[j]
+            val step = f(next[i]) / d
+            next[i] = next[i] - step
+            moved = maxOf(moved, step.mod)
+        }
+        z = next
+        if (moved < 1e-15 * radius) break
+    }
+    return z.map { if (kotlin.math.abs(it.im) < 1e-10 * (1 + it.mod)) Cx(it.re) else it }
+        .sortedWith(compareBy({ !it.isReal }, { it.re }, { it.im }))
 }
 
 /** Product of its factors over the rationals, or null when nothing splits. */

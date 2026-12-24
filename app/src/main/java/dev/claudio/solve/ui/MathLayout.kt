@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import dev.claudio.design.SpaceMono
 import dev.claudio.design.TeColors
+import dev.claudio.solve.cas.Coords
 import dev.claudio.solve.edit.Box
 import dev.claudio.solve.edit.BoxKind
 import dev.claudio.solve.edit.Glyph
@@ -51,7 +52,7 @@ class Scene(val width: Float, val height: Float, val baseline: Float, private va
  * Typesets a [Row]: stacked fractions, raised exponents, roots and parentheses that grow with
  * what they hold. [partials]: write ∂ when a derivative has other letters inside. [tint] prints everything in one color (key legends, dimmed tape).
  */
-class MathLayout(private val measurer: TextMeasurer, private val density: Density, private val imaginary: String = "j", private val partials: Boolean = true) {
+class MathLayout(private val measurer: TextMeasurer, private val density: Density, internal val imaginary: String = "j", private val partials: Boolean = true, private val digits: Boolean = false) {
     /** A block measured around its baseline; [put] emits the ink at a position. */
     private class Block(val w: Float, val up: Float, val down: Float, val put: Out.(x: Float, y: Float) -> Unit)
 
@@ -177,20 +178,12 @@ class MathLayout(private val measurer: TextMeasurer, private val density: Densit
                 val drop = em * .24f
                 Block(b.w + em * .04f, em * .5f, drop + b.down) { x, y -> b.put(this, x, y + drop) }
             }
-            BoxKind.SUM -> sum(it, em, base, depth, tint)
-            BoxKind.LIMIT -> {
-                val name = text("lim", em)
-                val to = line(it.slots[0], shrink(em, base, .52f), base, depth + 1, tint)
-                val f = line(it.slots[1], em, base, depth + 1, tint)
-                val w = max(name.size.width.toFloat(), to.w)
-                val drop = em * .2f + to.up
-                val color = tint ?: Ink.Calculus
-                Block(w + em * .22f + f.w, max(f.up, em * .74f), max(f.down, drop + to.down)) { x, y ->
-                    ink += { drawText(name, color, Offset(x + (w - name.size.width) / 2, y - name.firstBaseline)) }
-                    to.put(this, x + (w - to.w) / 2, y + drop)
-                    f.put(this, x + w + em * .22f, y)
-                }
-            }
+            BoxKind.SUM, BoxKind.PRODUCT -> sum(it, em, base, depth, tint)
+            BoxKind.LIMIT -> under("lim", it, "→", null, em, base, depth, tint)
+            BoxKind.RESIDUE -> under("Res", it, "=", null, em, base, depth, tint)
+            BoxKind.TAYLOR -> under("T", it, "=", it.slots[2], em, base, depth, tint)
+            BoxKind.HARMONICS -> harmonics(it, em, base, depth, tint)
+            BoxKind.FACTORS -> factors(it, em, base, depth, tint)
             BoxKind.SUP -> error("laid out with its base")
         }
     }
@@ -198,14 +191,32 @@ class MathLayout(private val measurer: TextMeasurer, private val density: Densit
     /** Small print never goes below 45% of the line it belongs to. */
     private fun shrink(em: Float, base: Float, k: Float) = max(em * k, base * .45f)
 
+    /** What signals and transforms are written with, and what stands above it. */
+    private val symbols = mapOf("step" to ("u" to null), "delta" to ("δ" to null), "delta1" to ("δ′" to null), "delta2" to ("δ″" to null),
+        "laplace" to ("ℒ" to null), "ilaplace" to ("ℒ" to "−1"), "fourier" to ("ℱ" to null), "ifourier" to ("ℱ" to "−1"))
+
     private fun glyph(t: String, prev: Item?, em: Float, tint: Color?): Block {
-        val color = tint ?: Ink.of(t)
-        if (t in NABLAS) return nabla(t, prev != null, em, color)
+        val color = tint ?: if (digits && t.length == 1 && t[0] in 'A'..'F') dev.claudio.design.TeColors.White else Ink.of(t)
+        if (t in Tokens.bitwise) return text(t, if (t[0].isLetter()) em * .78f else em).let { r ->
+            val lead = if (prev == null || prev is Glyph && prev.t == "(") 0f else em * .3f
+            Block(lead + r.size.width + em * .3f, em * .74f, em * .12f) { x, y -> ink += { drawText(r, color, Offset(x + lead, y - r.firstBaseline)) } }
+        }
+        if (t in Tokens.nablas) return nabla(t, prev != null, em, color)
         if (t == Tokens.TRANSPOSE) return text("T", em * .6f).let { r ->
             Block(r.size.width.toFloat(), em * .95f, em * .12f) { x, y -> ink += { drawText(r, color, Offset(x, y - em * .48f - r.firstBaseline)) } }
         }
+        symbols[t]?.let { (name, up) ->
+            val r = text(name, em); val high = up?.let { text(it, em * .55f) }
+            val lead = if (prev != null && !(prev is Glyph && (prev.t in Tokens.binary || prev.t == "("))) em * .12f else 0f
+            val w = r.size.width.toFloat()
+            return Block(lead + w + (high?.size?.width ?: 0) + em * .04f, em * (if (high == null) .74f else .95f), em * .12f) { x, y ->
+                ink += { drawText(r, color, Offset(x + lead, y - r.firstBaseline)); high?.let { drawText(it, color, Offset(x + lead + w, y - em * .42f - it.firstBaseline)) } }
+            }
+        }
+        // y′′: marks of one sign, not two letters apart.
+        if (t == Tokens.PRIME) return text(t, em).let { r -> Block(em * .3f, em * .74f, em * .12f) { x, y -> ink += { drawText(r, color, Offset(x + em * .15f - r.size.width / 2f, y - r.firstBaseline)) } } }
         val shown = if (t == "i") imaginary else t
-        val unary = prev == null || prev is Glyph && (prev.t in Tokens.binary || prev.t == "(" || prev.t == Tokens.EE)
+        val unary = prev == null || prev is Glyph && (prev.t in Tokens.binary || prev.t == "(" || prev.t == ":" || prev.t == Tokens.EE && !digits || prev.t in Tokens.bitwise)
         val pad = when {
             t in Tokens.binary && !unary -> em * .16f
             t == "→" -> em * .6f
@@ -213,20 +224,28 @@ class MathLayout(private val measurer: TextMeasurer, private val density: Densit
             t in Tokens.functions && prev != null && !unary -> em * .12f
             else -> 0f
         }
-        val size = if (t == Tokens.ANS || t == Tokens.EE || t in setOf("mod", "nCr", "nPr")) em * .74f else em
+        val size = if (t == Tokens.ANS || t == Tokens.EE && !digits || t in setOf("mod", "nCr", "nPr")) em * .74f else em
         val r = text(shown, size)
-        val after = if (t == ",") em * .55f else pad
+        val after = if (t == ",") em * .55f else if (t == ":") em * .4f else pad
         return Block(r.size.width + pad + after, em * .74f, em * .12f) { x, y ->
             ink += { drawText(r, color, Offset(x + pad, y - r.firstBaseline)) }
         }
     }
 
-    /** ∇, ∇·, ∇×, ∇²: no font of ours has it, so it is drawn. */
-    private fun nabla(t: String, spaced: Boolean, em: Float, color: Color): Block {
+    /** ∇, ∇·, ∇×, ∇²: no font of ours has it, so it is drawn. Outside x, y, z it carries its coordinates below. */
+    private fun nabla(name: String, spaced: Boolean, em: Float, color: Color): Block {
+        val coords = Coords.of(name)
+        val t = name.removeSuffix(coords.suffix)
+        val under = if (coords == Coords.CARTESIAN) null else text(coords.letters.joinToString(""), em * .46f)
+        val drop = if (under == null) 0f else em * .2f
         val side = em * .62f
         val lead = if (spaced) em * .12f else 0f
         val mark = when (t) { "div" -> text("·", em); "curl" -> text("×", em * .8f); "lap" -> text("2", em * .55f); else -> null }
-        return Block(lead + side + em * .1f + (mark?.size?.width ?: 0), em * (if (t == "lap") .95f else .74f), em * .12f) { x0, y ->
+        val low = under?.size?.width ?: 0
+        // The 2 of ∇² sits above the coordinates, the dot and the cross come after them.
+        val at = if (t == "lap") 0 else low
+        val tail = if (t == "lap") maxOf(low, mark!!.size.width) else low + (mark?.size?.width ?: 0)
+        return Block(lead + side + em * .1f + tail, em * (if (t == "lap") .95f else .74f), em * .12f + drop) { x0, y ->
             val x = x0 + lead
             ink += {
                 drawPath(Path().apply {
@@ -235,7 +254,8 @@ class MathLayout(private val measurer: TextMeasurer, private val density: Densit
                     lineTo(x + side * .52f, y - em * .02f)
                     close()
                 }, color, style = Stroke(em * .1f, join = StrokeJoin.Round))
-                mark?.let { m -> drawText(m, color, Offset(x + side + em * .03f, y - m.firstBaseline - if (t == "lap") em * .45f else 0f)) }
+                under?.let { drawText(it, color, Offset(x + side - em * .06f, y + drop - it.firstBaseline)) }
+                mark?.let { m -> drawText(m, color, Offset(x + side + em * .03f + at, y - m.firstBaseline - if (t == "lap") em * .45f else 0f)) }
             }
         }
     }
@@ -280,11 +300,88 @@ class MathLayout(private val measurer: TextMeasurer, private val density: Densit
         }
     }
 
+    private fun word(t: String, em: Float, tint: Color?): Block = text(t, em).let { r ->
+        Block(r.size.width.toFloat(), em * .74f, em * .12f) { x, y -> ink += { drawText(r, tint ?: Ink.Calculus, Offset(x, y - r.firstBaseline)) } }
+    }
+
+    /** What a sum or a limit applies to: in parentheses of its own when a + or a − could read as its end. */
+    private fun whole(r: Row, em: Float, base: Float, depth: Int, tint: Color?): Block {
+        val f = line(r, em, base, depth + 1, tint)
+        var open = 0
+        val loose = r.items.withIndex().any { (i, it) ->
+            if (it is Glyph && it.t == "(") open++
+            if (it is Glyph && it.t == ")") open--
+            i > 0 && open == 0 && it is Glyph && it.t in setOf("+", "−", "±", "∓") && (r.items[i - 1] as? Glyph)?.t != Tokens.EE
+        }
+        if (!loose) return f
+        val c = tint ?: Ink.level(depth)
+        return join(join(paren(true, f.up, f.down, em, c), f), paren(false, f.up, f.down, em, c))
+    }
+
+    /** lim, Res and T: a name with the variable and its point below, and maybe something above. */
+    private fun under(name: String, b: Box, sign: String, above: Row?, em: Float, base: Float, depth: Int, tint: Color?): Block {
+        val small = shrink(em, base, .52f)
+        val n = word(name, em, tint)
+        val to = join(join(line(b.slots[0], small, base, depth + 1, tint), word(sign, small, tint)), line(b.slots[1], small, base, depth + 1, tint))
+        val top = above?.let { line(it, small, base, depth + 1, tint) }
+        val f = whole(b.slots.last(), em, base, depth, tint)
+        val w = max(max(n.w, to.w), top?.w ?: 0f)
+        val drop = em * .2f + to.up
+        val rise = em * .82f + (top?.down ?: 0f)
+        return Block(w + em * .22f + f.w, max(f.up, if (top == null) em * .74f else rise + top.up), max(f.down, drop + to.down)) { x, y ->
+            n.put(this, x + (w - n.w) / 2, y)
+            top?.put?.invoke(this, x + (w - top.w) / 2, y - rise)
+            to.put(this, x + (w - to.w) / 2, y + drop)
+            f.put(this, x + w + em * .22f, y)
+        }
+    }
+
+    /** A periodic signal: "F" with the number of harmonics above, one period below, and what it is over that period. */
+    private fun harmonics(b: Box, em: Float, base: Float, depth: Int, tint: Color?): Block {
+        val small = shrink(em, base, .52f)
+        fun part(k: Int) = line(b.slots[k], small, base, depth + 1, tint)
+        val n = word("F", em, tint)
+        val low = join(join(join(part(0), word(":", small, tint)), part(1)), join(word("…", small, tint), part(2)))
+        val top = part(3)
+        val f = whole(b.slots[4], em, base, depth, tint)
+        val w = max(max(n.w, low.w), top.w)
+        val drop = em * .2f + low.up
+        val rise = em * .82f + top.down
+        return Block(w + em * .22f + f.w, max(f.up, rise + top.up), max(f.down, drop + low.down)) { x, y ->
+            n.put(this, x + (w - n.w) / 2, y)
+            top.put(this, x + (w - top.w) / 2, y - rise)
+            low.put(this, x + (w - low.w) / 2, y + drop)
+            f.put(this, x + w + em * .22f, y)
+        }
+    }
+
+    /** Zeros, poles and gain one under the other, each with its name. */
+    private fun factors(b: Box, em: Float, base: Float, depth: Int, tint: Color?): Block {
+        val inner = shrink(em, base, .8f)
+        val names = listOf("○", "×", "K").map { word(it, inner, tint) }
+        val rows = b.slots.map { line(it, inner, base, depth + 1, tint) }
+        val left = names.maxOf { it.w } + em * .3f
+        val gap = em * .2f
+        val h = rows.sumOf { (it.up + it.down).toDouble() }.toFloat() + gap * 2
+        val up = h / 2 + em * .3f
+        val color = tint ?: Ink.Calculus
+        return Block(left + rows.maxOf { it.w } + em * .5f, up + em * .08f, h - up + em * .08f) { x, y ->
+            ink += { drawLine(color, Offset(x + em * .06f, y - up), Offset(x + em * .06f, y - up + h), em * .07f, StrokeCap.Round) }
+            var at = y - up
+            rows.forEachIndexed { k, r ->
+                at += r.up
+                names[k].put(this, x + em * .22f, at)
+                r.put(this, x + em * .22f + left, at)
+                at += r.down + gap
+            }
+        }
+    }
+
     private fun sum(b: Box, em: Float, base: Float, depth: Int, tint: Color?): Block {
         val small = shrink(em, base, .52f)
-        val lo = line(b.slots[0], small, base, depth + 1, tint)
-        val hi = line(b.slots[1], small, base, depth + 1, tint)
-        val f = line(b.slots[2], em, base, depth + 1, tint)
+        val lo = join(join(line(b.slots[0], small, base, depth + 1, tint), word("=", small, tint)), line(b.slots[1], small, base, depth + 1, tint))
+        val hi = line(b.slots[2], small, base, depth + 1, tint)
+        val f = whole(b.slots[3], em, base, depth, tint)
         val color = tint ?: Ink.Calculus
         val side = em * .8f
         val top = em * .92f
@@ -292,7 +389,13 @@ class MathLayout(private val measurer: TextMeasurer, private val density: Densit
         val w = max(side, max(lo.w, hi.w))
         return Block(w + em * .16f + f.w, max(f.up, top + em * .1f + hi.down + hi.up), max(f.down, bottom + em * .08f + lo.up + lo.down)) { x, y ->
             val l = x + (w - side) / 2
-            ink += {
+            if (b.kind == BoxKind.PRODUCT) ink += {
+                drawPath(Path().apply {
+                    moveTo(l + side * .04f, y - top); lineTo(l + side * .96f, y - top)
+                    moveTo(l + side * .24f, y - top); lineTo(l + side * .24f, y + bottom)
+                    moveTo(l + side * .76f, y - top); lineTo(l + side * .76f, y + bottom)
+                }, color, style = Stroke(em * .095f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            } else ink += {
                 drawPath(Path().apply {
                     moveTo(l + side * .94f, y - top + em * .16f)
                     lineTo(l + side * .94f, y - top)
@@ -426,8 +529,6 @@ class MathLayout(private val measurer: TextMeasurer, private val density: Densit
             rows.forEach { cell -> cell.put(this, x + side, cy + cell.up); cy += cell.up + cell.down + gap }
         }
     }
-
-    private companion object { val NABLAS = setOf("grad", "div", "curl", "lap") }
 
     private fun paren(left: Boolean, up: Float, down: Float, em: Float, color: Color): Block {
         val h = up + down

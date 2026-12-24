@@ -6,6 +6,7 @@ import dev.claudio.solve.math.E
 import dev.claudio.solve.math.Expr
 import dev.claudio.solve.math.F
 import dev.claudio.solve.math.Fn
+import dev.claudio.solve.math.Letters
 import dev.claudio.solve.math.Mat
 import dev.claudio.solve.math.MathError
 import dev.claudio.solve.math.Num
@@ -18,6 +19,7 @@ import dev.claudio.solve.math.Sum
 import dev.claudio.solve.math.Sym
 import dev.claudio.solve.math.div
 import dev.claudio.solve.math.fn
+import dev.claudio.solve.math.isComplexLettered
 import dev.claudio.solve.math.isNonNegative
 import dev.claudio.solve.math.isPositive
 import dev.claudio.solve.math.minus
@@ -35,10 +37,25 @@ import dev.claudio.solve.math.unaryMinus
 fun integrate(f: Expr, x: String, t: Trace): Expr? {
     if (f is Mat) return Mat(f.rows, f.cols, f.cells.map { integrate(it, x, t) ?: return null })
     val g = simplify(f)
+    if (g.nodes().any { it is Fn && it.has(x) && (it.f == F.STEP || it.f == F.ABS && g.nodes().any { n -> n is Fn && n.f == F.STEP } || it.isDelta(x)) }) return byPieces(g, x, t)
     val r = t.attempt { Integrator(t).run(g, x, 0) } ?: return null
     val out = tidy(r, x)
     val good = listOf(out, r).firstOrNull { sameValue(diff(it, x), f) } ?: return null
     return good
+}
+
+/** Between one step and the next as usual, and the pieces joined so that the area never jumps, but at an impulse. */
+private fun byPieces(f: Expr, x: String, t: Trace): Expr? {
+    val p = pieces(f, x)
+    val each = p.values.map { v -> if (isZero(v)) Num.ZERO else integrate(simplify(v), x, Trace()) ?: return null }
+    var out: Expr = each[0]
+    for (k in p.cuts.indices) {
+        val gap = each[k + 1] - each[k]
+        out += simplify(gap - gap.at(x, p.cuts[k])) * fn(F.STEP, Sym(x) - p.cuts[k])
+    }
+    for (i in p.impulses) out += i.weight * fn(listOf(F.STEP, F.DELTA, F.DELTA1)[i.order], Sym(x) - i.at)
+    t.add("piece by piece, from one step to the next", "\\i{f(x)u(x-a)}{x}=(F(x)-F(a))u(x-a),  \\i{δ(x-a)}{x}=u(x-a)", "\\i{${s(f)}}{$x}=${s(out)}")
+    return out
 }
 
 /** Simplified, and without the constants that fall out of a substitution: they belong to C. */
@@ -50,8 +67,11 @@ private fun tidy(e: Expr, x: String): Expr {
 private fun two(k: Long) = Num.of(k)
 private val HALF = Num.HALF
 
+/** ln|u|, the antiderivative of u'/u; with complex letters it is ln(u). */
+private fun lnAbs(u: Expr) = fn(F.LN, if (u.isComplexLettered()) u else fn(F.ABS, u))
+
 /** A square root that comes out clean for a², taking letters as positive. */
-private fun cleanRoot(e: Expr): Expr = when {
+internal fun cleanRoot(e: Expr): Expr = when {
     e is Pow && e.exp is Num && e.exp.isReal && e.exp.re.isInt && e.isNonNegative() -> pow(e.base, e.exp * HALF)
     e is Prod && e.factors.all { it.isNonNegative() } -> prod(e.factors.map(::cleanRoot))
     else -> sqrt(e)
@@ -59,6 +79,8 @@ private fun cleanRoot(e: Expr): Expr = when {
 
 private class Integrator(private val t: Trace) {
     private val seen = HashSet<String>()
+
+    private fun fresh(g: Expr, x: String) = Letters.fresh(g.symbols() + x, "u", "v", "w")
 
     private fun I(f: Expr, x: String) = "\\i{${s(f)}}{$x}"
 
@@ -110,7 +132,7 @@ private class Integrator(private val t: Trace) {
             val n = g.exp
             if (!n.has(x)) {
                 lin(u)?.let { a ->
-                    return if (n is Num && n == Num.MINUS) Triple(std, "\\i{\\f{1}{x}}{x}=ln\\a{x}", fn(F.LN, fn(F.ABS, u)) / a)
+                    return if (n is Num && n == Num.MINUS) Triple(std, "\\i{\\f{1}{x}}{x}=ln\\a{x}", lnAbs(u) / a)
                     else Triple("power rule", "\\i{x^{n}}{x}=\\f{x^{n+1}}{n+1}", pow(u, n + Num.ONE) / (a * (n + Num.ONE)))
                 }
                 if (u is Fn && n is Num) lin(u.arg)?.let { a ->
@@ -118,10 +140,10 @@ private class Integrator(private val t: Trace) {
                     val (formula, r) = when {
                         u.f == F.COS && n == two(-2) -> "\\i{\\f{1}{cos^{2}(x)}}{x}=tan(x)" to fn(F.TAN, v)
                         u.f == F.SIN && n == two(-2) -> "\\i{\\f{1}{sin^{2}(x)}}{x}=-\\f{1}{tan(x)}" to -pow(fn(F.TAN, v), Num.MINUS)
-                        u.f == F.COS && n == Num.MINUS -> "\\i{\\f{1}{cos(x)}}{x}=ln\\a{\\f{1+sin(x)}{cos(x)}}" to fn(F.LN, fn(F.ABS, (Num.ONE + fn(F.SIN, v)) / fn(F.COS, v)))
-                        u.f == F.SIN && n == Num.MINUS -> "\\i{\\f{1}{sin(x)}}{x}=ln\\a{tan(\\f{x}{2})}" to fn(F.LN, fn(F.ABS, fn(F.TAN, v / Num.TWO)))
+                        u.f == F.COS && n == Num.MINUS -> "\\i{\\f{1}{cos(x)}}{x}=ln\\a{\\f{1+sin(x)}{cos(x)}}" to lnAbs((Num.ONE + fn(F.SIN, v)) / fn(F.COS, v))
+                        u.f == F.SIN && n == Num.MINUS -> "\\i{\\f{1}{sin(x)}}{x}=ln\\a{tan(\\f{x}{2})}" to lnAbs(fn(F.TAN, v / Num.TWO))
                         u.f == F.TAN && n == Num.TWO -> "\\i{tan^{2}(x)}{x}=tan(x)-x" to fn(F.TAN, v) - v
-                        u.f == F.TAN && n == Num.MINUS -> "\\i{\\f{1}{tan(x)}}{x}=ln\\a{sin(x)}" to fn(F.LN, fn(F.ABS, fn(F.SIN, v)))
+                        u.f == F.TAN && n == Num.MINUS -> "\\i{\\f{1}{tan(x)}}{x}=ln\\a{sin(x)}" to lnAbs(fn(F.SIN, v))
                         u.f == F.COSH && n == two(-2) -> "\\i{\\f{1}{cosh^{2}(x)}}{x}=tanh(x)" to fn(F.TANH, v)
                         else -> return null
                     }
@@ -146,7 +168,7 @@ private class Integrator(private val t: Trace) {
             val (formula, r) = when (g.f) {
                 F.SIN -> "\\i{sin(x)}{x}=-cos(x)" to -fn(F.COS, u)
                 F.COS -> "\\i{cos(x)}{x}=sin(x)" to fn(F.SIN, u)
-                F.TAN -> "\\i{tan(x)}{x}=-ln\\a{cos(x)}" to -fn(F.LN, fn(F.ABS, fn(F.COS, u)))
+                F.TAN -> "\\i{tan(x)}{x}=-ln\\a{cos(x)}" to -lnAbs(fn(F.COS, u))
                 F.SINH -> "\\i{sinh(x)}{x}=cosh(x)" to fn(F.COSH, u)
                 F.COSH -> "\\i{cosh(x)}{x}=sinh(x)" to fn(F.SINH, u)
                 F.TANH -> "\\i{tanh(x)}{x}=ln(cosh(x))" to fn(F.LN, fn(F.COSH, u))
@@ -176,7 +198,7 @@ private class Integrator(private val t: Trace) {
         val top = two(2) * a * Sym(x) + b
         return when {
             isZero(d) -> -(two(2) / top)
-            (-d).isNonNegative() -> cleanRoot(-d).let { r -> fn(F.LN, fn(F.ABS, cancel((top - r) / (top + r)))) / r }
+            (-d).isNonNegative() -> cleanRoot(-d).let { r -> lnAbs(cancel((top - r) / (top + r))) / r }
             else -> cleanRoot(d).let { r -> two(2) / r * fn(F.ATAN, expand(top / r)) }
         }
     }
@@ -196,7 +218,7 @@ private class Integrator(private val t: Trace) {
             if (dc.size != 3 || nc.size > 2) return null
             val (c, b, a) = dc
             val m = nc.getOrElse(1) { Num.ZERO } / (two(2) * a)
-            val r = m * fn(F.LN, fn(F.ABS, d)) + (nc[0] - m * b) * inverseQuadratic(a, b, c, x)
+            val r = m * lnAbs(d) + (nc[0] - m * b) * inverseQuadratic(a, b, c, x)
             t.add("known form", inverseFormula(a, b, c), "${I(g, x)}=${s(simplify(r))}")
             return r
         }
@@ -235,9 +257,9 @@ private class Integrator(private val t: Trace) {
         fun integral(x: String): Expr {
             val u = fromCoeffs(q, Sym(x))
             val km = Num.of(k - 1L)
-            if (q.size == 2) return if (k == 1) c * fn(F.LN, fn(F.ABS, u)) else -(c / km) * pow(u, -km)
+            if (q.size == 2) return if (k == 1) c * lnAbs(u) else -(c / km) * pow(u, -km)
             val (n, m) = q
-            val log = if (k == 1) b * HALF * fn(F.LN, fn(F.ABS, u)) else -(b * HALF / km) * pow(u, -km)
+            val log = if (k == 1) b * HALF * lnAbs(u) else -(b * HALF / km) * pow(u, -km)
             return log + (c - b * m * HALF) * inverse(n, m, u, k, x)
         }
 
@@ -295,7 +317,7 @@ private class Integrator(private val t: Trace) {
 
     private fun substitution(g: Expr, x: String, depth: Int): Expr? {
         if (depth > 4) return null
-        val u = Sym(if (x != "u" && !g.has("u")) "u" else if (x != "v" && !g.has("v")) "v" else "w")
+        val u = Sym(fresh(g, x))
         val inner = LinkedHashSet<Expr>()
         for (n in g.nodes()) {
             if (!n.has(x)) continue
@@ -312,7 +334,7 @@ private class Integrator(private val t: Trace) {
             val dv = simplify(diff(v, x))
             if (isZero(dv)) continue
             val isExp = v is Pow && v.base == E
-            val w = if (isExp) Sym(u.name, positive = true) else u
+            val w = if (isExp) Sym(u.name, positive = !g.isComplexLettered()) else u
             var r = cancel(g / dv).replace(v, w)
             if (r.has(x)) r = matchSquares(r, v, w)
             if (r.has(x)) r = cancel(expand(g) / dv).replace(v, w)
@@ -324,7 +346,7 @@ private class Integrator(private val t: Trace) {
                 t.add("substitution", "\\i{f(u)u'}{x}=\\i{f(u)}{u}", "${u.name}=${s(v)}", "d ${u.name}=${dx(dv, x)}", "${I(g, x)}=${I(r, u.name)}")
                 run(r, u.name, depth + 2)?.let { R ->
                     val back = R.replace(w, v)
-                    t.add("back to $x", null, s(simplify(back)))
+                    t.add("back to `$x`", null, s(simplify(back)))
                     back
                 }
             }?.let { return it }
@@ -483,7 +505,7 @@ private class Integrator(private val t: Trace) {
         val (formula, base) = when {
             negative -> "\\i{\\f{1}{\\s{a^{2}-x^{2}}}}{x}=asin(\\f{x}{a})" to -(fn(F.ASIN, expand(top / cleanRoot(d))) / cleanRoot(-a))
             isZero(b) && c.isNonNegative() -> "\\i{\\f{1}{\\s{x^{2}+a^{2}}}}{x}=asinh(\\f{x}{a})" to fn(F.ASINH, Sym(x) * cleanRoot(a) / cleanRoot(c)) / cleanRoot(a)
-            else -> "\\i{\\f{1}{\\s{x^{2}-a^{2}}}}{x}=ln\\a{x+\\s{x^{2}-a^{2}}}" to fn(F.LN, fn(F.ABS, top / two(2) + cleanRoot(a) * root)) / cleanRoot(a)
+            else -> "\\i{\\f{1}{\\s{x^{2}-a^{2}}}}{x}=ln\\a{x+\\s{x^{2}-a^{2}}}" to lnAbs(top / two(2) + cleanRoot(a) * root) / cleanRoot(a)
         }
         val out = fromCoeffs(R.ifEmpty { listOf(Num.ZERO) }, Sym(x)) * root + left[0] * base
         val shape = if (p.size == 1) formula
@@ -502,7 +524,7 @@ private class Integrator(private val t: Trace) {
         val base = roots.map { it.base }.distinct().singleOrNull() ?: return null
         val (a, b) = linear(base, x)!!
         val n = roots.fold(1) { l, r -> (r.exp as Num).re.d.toInt().let { d -> l / gcd(l, d) * d } }
-        val u = Sym(if (x == "u") "v" else "u", positive = true)
+        val u = Sym(fresh(g, x), positive = !g.isComplexLettered())
         val k = Num.of(n.toLong())
         // The base first, so (u^n)^(1/n) closes up, then whatever x is left.
         val h = g.replace(base, pow(u, k)).at(x, (pow(u, k) - b) / a) * k * pow(u, k - Num.ONE) / a
@@ -512,7 +534,7 @@ private class Integrator(private val t: Trace) {
         t.add("clear the root", "u=\\r{n}{a x+b}", "${u.name}=${s(U)}", "${I(g, x)}=${I(r, u.name)}")
         val R = run(r, u.name, depth + 2) ?: return null
         val back = R.replace(u, U)
-        t.add("back to $x", null, s(simplify(back)))
+        t.add("back to `$x`", null, s(simplify(back)))
         return back
     }
 
@@ -522,8 +544,8 @@ private class Integrator(private val t: Trace) {
     private fun halfAngle(g: Expr, x: String, depth: Int): Expr? {
         val arg = g.nodes().filterIsInstance<Fn>().filter { it.f == F.SIN || it.f == F.COS || it.f == F.TAN }.map { it.arg }.distinct().toList().singleOrNull() ?: return null
         val a = linear(arg, x)?.first ?: return null
-        val T = Sym("t")
-        if (g.has("t")) return null
+        val n = Letters.fresh(g.symbols() + x, "t", "u", "v")
+        val T = Sym(n)
         val one = Num.ONE
         val bottom = one + T * T
         val sin = two(2) * T / bottom
@@ -531,29 +553,33 @@ private class Integrator(private val t: Trace) {
         val h = g.replace(fn(F.TAN, arg), sin / cos).replace(fn(F.SIN, arg), sin).replace(fn(F.COS, arg), cos) * two(2) / (a * bottom)
         if (h.has(x)) return null
         val r = cancel(h)
-        t.add("half-angle substitution", "t=tan(\\f{x}{2}),  sin(x)=\\f{2t}{1+t^{2}},  cos(x)=\\f{1-t^{2}}{1+t^{2}}", "${I(g, x)}=${I(r, "t")}")
-        val R = rational(r, "t", depth + 1) ?: table(r, "t")?.third ?: run(r, "t", depth + 2) ?: return null
+        t.add("half-angle substitution", "$n=tan(\\f{x}{2}),  sin(x)=\\f{2$n}{1+$n^{2}},  cos(x)=\\f{1-$n^{2}}{1+$n^{2}}", "${I(g, x)}=${I(r, n)}")
+        val R = rational(r, n, depth + 1) ?: table(r, n)?.third ?: run(r, n, depth + 2) ?: return null
         val back = R.replace(T, fn(F.TAN, arg / two(2)))
-        t.add("back to $x", null, s(simplify(back)))
+        t.add("back to `$x`", null, s(simplify(back)))
         return back
     }
 }
 
 /** Gauss–Jordan on an n×(n+1) table; null when there isn't exactly one solution. */
-fun solveSquare(m: List<MutableList<Expr>>): List<Expr>? {
+fun solveSquare(m: List<MutableList<Expr>>): List<Expr>? = reduceSquare(m)?.map { it[m.size] }
+
+/** Clears the first n columns of n rows down to the identity, carrying along whatever is on the right. */
+fun reduceSquare(m: List<MutableList<Expr>>): List<List<Expr>>? {
     val n = m.size
+    val last = m[0].lastIndex
     val rows = m.toMutableList()
     for (c in 0 until n) {
         val p = (c until n).firstOrNull { !isZero(rows[it][c]) } ?: return null
         rows[c] = rows[p].also { rows[p] = rows[c] }
         val k = rows[c][c]
-        for (j in c..n) rows[c][j] = simplify(rows[c][j] / k)
+        for (j in c..last) rows[c][j] = simplify(rows[c][j] / k)
         for (r in 0 until n) if (r != c && !isZero(rows[r][c])) {
             val f = rows[r][c]
-            for (j in c..n) rows[r][j] = simplify(rows[r][j] - f * rows[c][j])
+            for (j in c..last) rows[r][j] = simplify(rows[r][j] - f * rows[c][j])
         }
     }
-    return rows.map { it[n] }
+    return rows
 }
 
 // ---- definite integrals ----
@@ -562,8 +588,10 @@ fun solveSquare(m: List<MutableList<Expr>>): List<Expr>? {
 class Area(val exact: Expr?, val value: Double?)
 
 fun definite(f: Expr, x: String, lo: Expr, hi: Expr, t: Trace): Area {
+    if (Letters.isComplex(x)) throw MathError("$x IS COMPLEX: FROM a TO b IT MUST BE REAL")
     if (lo == hi) return Area(Num.ZERO, 0.0)
     val mark = t.steps.size
+    if (f.hasDelta(x)) return withImpulses(f, x, lo, hi, t)
     val F0 = integrate(f, x, t)
     val known = (f.symbols() - x + lo.symbols() + hi.symbols()).isEmpty()
     val a = edge(lo)
@@ -591,6 +619,21 @@ fun definite(f: Expr, x: String, lo: Expr, hi: Expr, t: Trace): Area {
     while (t.steps.size > mark) t.steps.removeAt(t.steps.lastIndex)
     t.add("no formula here: worked out numerically", null, "\\I{${s(lo)}}{${s(hi)}}{${s(f)}}{$x}≈${Digits.of(number)}")
     return Area(null, number)
+}
+
+/** ∫ g(x)δ(x−p)dx is g(p) when p is inside. */
+private fun withImpulses(f: Expr, x: String, lo: Expr, hi: Expr, t: Trace): Area {
+    val p = pieces(f, x)
+    fun place(e: Expr) = if (e.nodes().any { it is Sym && it.name == INFINITY }) edge(e) else e.sample().re
+    val (a, b) = place(lo) to place(hi)
+    if (p.impulses.any { val at = it.at.sample().re; Math.abs(at - a) < 1e-12 || Math.abs(at - b) < 1e-12 }) throw MathError("δ SITS RIGHT ON A LIMIT")
+    val inside = p.impulses.filter { it.order == 0 && (it.at.sample().re - minOf(a, b)) * (it.at.sample().re - maxOf(a, b)) < 0 }
+    val hits = simplify(sum(inside.map { it.weight }) * (if (a < b) Num.ONE else Num.MINUS))
+    t.add("an impulse picks out one value", "\\I{a}{b}{f(x)δ(x-p)}{x}=f(p)", s(hits))
+    val rest = simplify(sum(((expand(f) as? Sum)?.terms ?: listOf(f)).filter { !it.hasDelta(x) }))
+    if (isZero(rest)) return Area(hits, null)
+    val r = definite(rest, x, lo, hi, t)
+    return Area(r.exact?.let { simplify(it + hits) }, r.value?.let { it + hits.real() })
 }
 
 /** Areas known exactly although the function has no antiderivative to write down. */
@@ -623,16 +666,18 @@ private fun edge(e: Expr): Double = when {
     else -> e.real()
 }
 
-private fun Expr.real(): Double = numericOrNaN(emptyMap())
+internal fun Expr.real(): Double = numericOrNaN(emptyMap())
 
-private fun Expr.numericOrNaN(v: Map<String, Cx>): Double = try {
+internal fun Expr.numericOrNaN(v: Map<String, Cx>): Double = try {
     numeric(v).let { if (Math.abs(it.im) > 1e-9 * (1 + Math.abs(it.re))) Double.NaN else it.re }
 } catch (e: OutOfTime) { throw e } catch (_: MathError) { Double.NaN }
 
-private fun Expr.numeric1(x: String, v: Double) = numericOrNaN(mapOf(x to Cx(v)))
+internal fun Expr.numeric1(x: String, v: Double) = numericOrNaN(mapOf(x to Cx(v)))
 
 /** Value at the end of the interval; past infinity, the limit where it is plain to see. */
-private fun limit(e: Expr, x: String, to: Expr): Expr? {
+private fun limit(e0: Expr, x: String, to: Expr): Expr? {
+    // Past the last step nothing is left to switch on.
+    val e = if (to.nodes().none { it is Sym && it.name == INFINITY }) e0 else settled(e0, x, edge(to))
     val up = to is Sym && to.name == INFINITY
     val down = !up && (-to).let { it is Sym && it.name == INFINITY }
     if (!up && !down) return try {
@@ -653,6 +698,9 @@ private fun limitBeside(e: Expr, x: String, to: Expr): Expr? {
     }
     return sum(parts)
 }
+
+private fun settled(e: Expr, x: String, side: Double): Expr =
+    if (e is Fn && e.f == F.STEP && e.arg.has(x)) e.arg.numeric1(x, Math.signum(side) * 1e9).let { if (it > 0) Num.ONE else if (it < 0) Num.ZERO else e } else e.children { settled(it, x, side) }
 
 private fun far(e: Expr, x: String, sign: Double): Expr? {
     if (!e.has(x)) return e
@@ -679,7 +727,7 @@ private fun breaks(f: Expr, x: String, a: Double, b: Double): List<Double> {
     val risky = f.nodes().flatMap { n ->
         when {
             n is Pow && n.base.has(x) && n.exp is Num && n.exp.isReal && (n.exp.re.sign < 0 || !n.exp.re.isInt) -> listOf(n.base)
-            n is Fn && n.f == F.LN -> listOf(n.arg)
+            n is Fn && (n.f == F.LN || n.f == F.STEP) -> listOf(n.arg)
             n is Fn && n.f == F.ABS -> listOf(n.arg)
             n is Fn && n.f == F.TAN -> listOf(fn(F.COS, n.arg))
             else -> emptyList()

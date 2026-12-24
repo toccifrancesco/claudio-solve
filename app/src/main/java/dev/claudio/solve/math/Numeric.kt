@@ -105,6 +105,8 @@ fun F.numeric(z: Cx): Cx {
         F.ARG -> Cx(z.arg)
         F.CONJ -> Cx(x, if (real) 0.0 else -z.im)
         F.FACT -> if (real) Cx(gamma(x + 1)) else throw MathError("FACTORIAL NEEDS A REAL NUMBER")
+        F.STEP -> if (real) Cx(if (x > 0) 1.0 else if (x < 0) 0.0 else .5) else throw MathError("u(t) NEEDS A REAL NUMBER")
+        F.DELTA, F.DELTA1, F.DELTA2 -> if (!real || x == 0.0) throw MathError("δ(0) IS INFINITE") else Cx.ZERO
     }
 }
 

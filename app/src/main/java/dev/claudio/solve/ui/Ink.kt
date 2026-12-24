@@ -25,12 +25,15 @@ object Ink {
 
     private val values = setOf("π", "e", "i", Tokens.ANS)
     private val logs = setOf("ln", "log")
-    private val fields = setOf("grad", "div", "curl", "lap", "det", Tokens.TRANSPOSE)
+    private val fields = (Tokens.nablas + listOf("det", "tr", "rank", "eig", Tokens.TRANSPOSE)).toSet()
     fun of(token: String): Color = when (token) {
         in Tokens.binary, "!", "%" -> Operator
+        "<<", ">>", ">>>", "ROL", "ROR", "BSWAP" -> Shape
+        in Tokens.bitwise -> Calculus
         in values -> Value
         in logs -> Log
         in fields -> Vector
+        "poles", "bode", "nyquist", "step", "delta", "delta1", "delta2", in Tokens.transforms, in Tokens.sides -> Calculus
         in Tokens.variables -> Second
         in Tokens.functions -> TrigText
         else -> TeColors.White

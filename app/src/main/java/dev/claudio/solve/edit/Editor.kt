@@ -41,7 +41,8 @@ class Editor(root: Row = Row()) {
         val b = Box(kind)
         filled.forEach { (slot, text) -> Tokens.read(text).items.forEach { b.slots[slot].add(it) } }
         put(b)
-        b.slots.firstOrNull { it.isEmpty }?.let { place(it, 0) }
+        // The point of a one-sided limit comes with its sign: the number goes before it.
+        b.slots.firstOrNull { s -> s.items.all { it is Glyph && it.t in Tokens.sides } }?.let { place(it, 0) }
     }
 
     fun add(b: Box) {
@@ -155,14 +156,21 @@ class Editor(root: Row = Row()) {
     }
 
     fun right() {
-        if (at < row.items.size) {
+        val b = row.owner
+        // While the rest is still empty, what the key wrote by itself is not a stop: the side in 0⁻, the ∞ of an endless sum.
+        val filling = b != null && b.typed.last() !== row && b.typed.last().items.isEmpty()
+        val side = filling && at > 0 && at == row.items.lastIndex && (row.items[at] as? Glyph)?.t in Tokens.sides
+        if (at < row.items.size && !side) {
             val next = row.items[at]
             if (next is Box) place(next.typed.first(), 0) else at++
             return
         }
-        val b = row.owner ?: return
+        if (b == null) return
         val k = b.typed.indexOf(row)
-        if (k >= 0 && k < b.typed.lastIndex) return place(b.typed[k + 1], 0)
+        if (k >= 0 && k < b.typed.lastIndex) {
+            val next = b.typed.drop(k + 1)
+            return place(next.firstOrNull { !filling || (it.items.singleOrNull() as? Glyph)?.t != "∞" } ?: next.last(), 0)
+        }
         place(b.row!!, b.row!!.items.indexOf(b) + 1)
         // The base of a log leads straight into its parenthesis.
         if (b.kind == BoxKind.LOG && (row.items.getOrNull(at) as? Glyph)?.t == "(") at++
@@ -183,11 +191,16 @@ class Editor(root: Row = Row()) {
             }
             val target = when (b.kind) {
                 BoxKind.MATRIX -> k - step + step * b.cols
-                BoxKind.SYSTEM -> k
-                BoxKind.AREA -> if (k - step <= 1) 1 - (k - step) else -1
+                BoxKind.SYSTEM, BoxKind.FACTORS -> k
+                // The number of harmonics above, the period below.
+                BoxKind.HARMONICS -> when { step < 0 && k - step != 3 -> 3; step > 0 && k - step >= 3 -> 1; else -> -1 }
+                BoxKind.AREA -> if (k - step <= 1 && (step < 0) == (k - step == 0)) 1 - (k - step) else -1
+                // The end above, the start below, what is added up beside them.
+                BoxKind.SUM, BoxKind.PRODUCT, BoxKind.TAYLOR -> (if (step < 0) 2 else 1).takeIf { it != k - step } ?: -1
+                BoxKind.LIMIT, BoxKind.RESIDUE -> if (step > 0 && k - step == 2) 1 else if (step < 0 && k - step == 1) 2 else -1
                 else -> -1
             }
-            if (target in b.slots.indices && (b.kind != BoxKind.AREA || (step < 0) == (target == 1))) return place(b.slots[target], minOf(at, b.slots[target].items.size))
+            if (target in b.slots.indices) return place(b.slots[target], minOf(at, b.slots[target].items.size))
             if (b.kind == BoxKind.SUP && step > 0) return place(b.row!!, b.row!!.items.indexOf(b) + 1)
             r = b.row
         }

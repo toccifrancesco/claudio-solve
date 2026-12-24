@@ -4,16 +4,20 @@ import dev.claudio.solve.math.E
 import dev.claudio.solve.math.Expr
 import dev.claudio.solve.math.F
 import dev.claudio.solve.math.Fn
+import dev.claudio.solve.math.Letters
 import dev.claudio.solve.math.Mat
 import dev.claudio.solve.math.MathError
 import dev.claudio.solve.math.Num
 import dev.claudio.solve.math.Pi
 import dev.claudio.solve.math.Pow
 import dev.claudio.solve.math.Prod
+import dev.claudio.solve.math.REAL_VALUED
 import dev.claudio.solve.math.Sum
 import dev.claudio.solve.math.Sym
 import dev.claudio.solve.math.div
 import dev.claudio.solve.math.fn
+import dev.claudio.solve.math.isComplexLettered
+import dev.claudio.solve.math.isRealExpr
 import dev.claudio.solve.math.minus
 import dev.claudio.solve.math.plus
 import dev.claudio.solve.math.pow
@@ -36,10 +40,22 @@ fun diff(e: Expr, x: String): Expr = when {
         !e.base.has(x) -> prod(listOf(e, fn(F.LN, e.base), diff(e.exp, x)))
         else -> e * (diff(e.exp, x) * fn(F.LN, e.base) + e.exp * diff(e.base, x) / e.base)
     }
-    e is Fn && e.f == F.LN && e.arg is Fn && e.arg.f == F.ABS -> diff(e.arg.arg, x) / e.arg.arg
+    e is Fn && e.f == F.LN && e.arg is Fn && e.arg.f == F.ABS && !e.arg.arg.isComplexLettered() -> diff(e.arg.arg, x) / e.arg.arg
+    e is Fn && (e.f in REAL_VALUED && e.f != F.ABS || e.f == F.CONJ || e.arg.isComplexLettered() && e.f == F.ABS) -> partsDerivative(e, x)
     e is Fn -> outer(e.f, e.arg) * diff(e.arg, x)
     e is Mat -> e.map { diff(it, x) }
     else -> Num.ZERO
+}
+
+/** Re, Im, conj and | | of something complex can be followed along a real letter only: in z they have no derivative. */
+private fun partsDerivative(e: Fn, x: String): Expr {
+    if (Letters.isComplex(x)) throw MathError("${if (e.f == F.ABS) "| |" else e.f.label} HAS NO DERIVATIVE IN A COMPLEX $x")
+    val d = diff(e.arg, x)
+    return when (e.f) {
+        F.ABS -> fn(F.RE, fn(F.CONJ, e.arg) * d) / e
+        F.ARG -> fn(F.IM, d / e.arg)
+        else -> fn(e.f, d)
+    }
 }
 
 /** f′(u) */
@@ -61,6 +77,10 @@ private fun outer(f: F, u: Expr): Expr {
         F.ATANH -> one / (one - sq)
         F.LN -> one / u
         F.ABS -> u / fn(F.ABS, u)
+        F.STEP -> fn(F.DELTA, u)
+        F.DELTA -> fn(F.DELTA1, u)
+        F.DELTA1 -> fn(F.DELTA2, u)
+        F.DELTA2 -> throw MathError("STOPS AT δ″")
         else -> throw MathError("NO DERIVATIVE FOR ${f.label.uppercase()}")
     }
 }
@@ -126,6 +146,11 @@ private fun explain(e: Expr, x: String, t: Trace, depth: Int) {
         }
         is Fn -> {
             val name = e.f.label
+            if (e.f in REAL_VALUED && !e.arg.isRealExpr() || e.f == F.CONJ) {
+                val u = "\\a{u}'=\\f{Re(conj(u)u')}{\\a{u}}".takeIf { e.f == F.ABS } ?: "arg(u)'=Im(\\f{u'}{u})".takeIf { e.f == F.ARG } ?: "$name(u)'=$name(u')"
+                done("derivative along a real letter", u)
+                return explain(e.arg, x, t, depth + 1)
+            }
             val simple = e.arg is Sym
             val u = Sym(if (simple) x else "u")
             val formula = when (e.f) {

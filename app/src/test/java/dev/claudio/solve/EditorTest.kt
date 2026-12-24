@@ -3,6 +3,7 @@ package dev.claudio.solve
 import dev.claudio.solve.edit.Box
 import dev.claudio.solve.edit.BoxKind
 import dev.claudio.solve.edit.Editor
+import dev.claudio.solve.edit.Tokens
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -74,5 +75,29 @@ class EditorTest {
         assertEquals("\\i{}{t}", edit { box(BoxKind.INTEGRAL, 1 to "x"); place((root.items[0] as Box).slots[1], 1); type("t") })
         assertEquals("\\m2x2{1}{2}{3}{4}", edit { add(Box.matrix(2, 2)); type("1"); right(); type("2"); right(); type("3"); right(); type("4") })
         assertEquals("\\q2{x=1}{y=2}", edit { add(Box.system(2)); type("x", "=", "1"); right(); type("y", "=", "2") })
+    }
+
+    @Test fun limitsSumsAndInequalities() {
+        assertEquals("\\L{x}{0}{\\f{1}{x}}+1", edit { box(BoxKind.LIMIT, 0 to "x"); type("0"); right(); type("1"); fraction(); type("x"); right(); right(); type("+", "1") })
+        // The side stays behind the number.
+        assertEquals("\\L{x}{2⁺}{x}", edit { box(BoxKind.LIMIT, 0 to "x", 1 to "⁺"); type("2"); right(); type("x") })
+        assertEquals("\\S{k}{1}{∞}{k}", edit { box(BoxKind.SUM, 0 to "k", 2 to "∞"); type("1"); right(); type("k") })
+        assertEquals("\\S{n}{}{}{}", edit { box(BoxKind.SUM, 0 to "k"); place((root.items[0] as Box).slots[0], 1); type("n") })
+        assertEquals("x<3", edit { type("x", "<", "3") })
+    }
+
+    @Test fun wordsReadBack() {
+        for (q in listOf("\"zero \"z=−3,  \"Res\"=\\f{1}{5}", "\"double pole \"z=0", "\"essential singularity \"z=0", "sin(x)+ANS", "poles(\\f{1}{s})")) {
+            val r = Tokens.read(q)
+            assertEquals(r.items.map { "${(it as? dev.claudio.solve.edit.Glyph)?.t}" }, Tokens.read(r.toString()).items.map { "${(it as? dev.claudio.solve.edit.Glyph)?.t}" })
+        }
+    }
+
+    @Test fun rightGoesToWhatIsMissing() {
+        assertEquals("\\L{x}{0⁻}{3}", edit { box(BoxKind.LIMIT, 0 to "x", 1 to "⁻"); type("0"); right(); type("3") })
+        assertEquals("\\S{k}{1}{∞}{3}", edit { box(BoxKind.SUM, 0 to "k", 2 to "∞"); type("1"); right(); type("3") })
+        assertEquals("\\S{k}{1}{5}{3}", edit { box(BoxKind.SUM, 0 to "k"); type("1"); right(); type("5"); right(); type("3") })
+        // Once it's complete every place is a stop again.
+        assertEquals("\\S{k}{1}{4∞}{3}", edit { box(BoxKind.SUM, 0 to "k", 2 to "∞"); type("1"); right(); type("3"); repeat(4) { left() }; right(); type("4") })
     }
 }

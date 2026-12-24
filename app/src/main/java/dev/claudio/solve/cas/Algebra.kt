@@ -7,6 +7,7 @@ import dev.claudio.solve.math.E
 import dev.claudio.solve.math.Expr
 import dev.claudio.solve.math.F
 import dev.claudio.solve.math.Fn
+import dev.claudio.solve.math.Letters
 import dev.claudio.solve.math.Mat
 import dev.claudio.solve.math.MathError
 import dev.claudio.solve.math.Num
@@ -36,8 +37,8 @@ import dev.claudio.solve.math.unaryMinus
 /** Infinity is only ever a limit of integration. */
 const val INFINITY = "∞"
 
-/** One line of reasoning: the rule's name, the general formula, and what it gives here (tape notation). */
-class Step(val title: String, val formula: String?, val math: List<String>)
+/** One line of reasoning: the rule's name, the general formula, and what it gives here (tape notation); [axes] adds a drawing of the coordinates. */
+class Step(val title: String, val formula: String?, val math: List<String>, val axes: Coords? = null)
 
 class Trace {
     val steps = mutableListOf<Step>()
@@ -81,9 +82,8 @@ fun Expr.nodes(): Sequence<Expr> = sequence {
     }
 }
 
-private val nameOrder = "xyztabcuvw"
 fun Expr.symbols(): List<String> = nodes().filterIsInstance<Sym>().map { it.name }.filter { it != INFINITY }.distinct()
-    .sortedBy { nameOrder.indexOf(it).let { i -> if (i < 0) 99 else i } }.toList()
+    .sortedBy { Letters.all.indexOf(it).let { i -> if (i < 0) 99 else i } }.toList()
 
 /** Rebuilds with every direct child changed. */
 inline fun Expr.children(f: (Expr) -> Expr): Expr = when (this) {
@@ -171,7 +171,11 @@ private val probes = listOf(0.7315, 1.3873, 2.1927, 0.4139, 1.8713, 3.1173, 0.93
 
 /** Values for the variables, different at every [round]. */
 fun probe(names: List<String>, round: Int): Map<String, Cx> =
-    names.mapIndexed { i, n -> n to Cx(probes[(i * 3 + round) % probes.size] + round * 0.0917) }.toMap()
+    names.mapIndexed { i, n ->
+        // Past ten letters the list comes round again, shifted so that no two letters share a value.
+        val v = probes[(i * 3 + round) % probes.size] + round * 0.0917 + i / probes.size * 0.3719
+        n to if (Letters.isComplex(n)) Cx(v, probes[(i * 3 + round + 4) % probes.size] * 0.618) else Cx(v)
+    }.toMap()
 
 fun isZero(e: Expr): Boolean {
     if (e is Num) return e.isZero
@@ -314,7 +318,19 @@ fun toExponential(e: Expr): Expr {
     return e.children(::toExponential)
 }
 
-private fun Expr.hasImaginary() = nodes().any { it is Num && !it.isReal }
+/** Re(z) = (z + conj z)/2 and Im(z) = (z − conj z)/2i: how Re(z) + i·Im(z) becomes z again. */
+private fun rejoin(e: Expr): Expr {
+    if (e is Fn && (e.f == F.RE || e.f == F.IM)) {
+        val c = fn(F.CONJ, e.arg)
+        return if (e.f == F.RE) (e.arg + c) / Num.TWO else (e.arg - c) / (Num.TWO * Num.I)
+    }
+    return e.children(::rejoin)
+}
+
+/** z written as Re(z) + i·Im(z). */
+fun splitParts(e: Expr): Expr? = e.parts()?.let { (a, b) -> a + Num.I * b }
+
+internal fun Expr.hasImaginary() = nodes().any { it is Num && !it.isReal }
 
 // ---- simplifying ----
 
@@ -391,7 +407,7 @@ fun pullCommon(e: Expr): Expr {
 fun simplify(e: Expr): Expr {
     if (e is Num || e is Sym || e == Pi || e == E) return e
     if (e is Mat) return e.map(::simplify)
-    val base = e.children(::simplify)
+    val base = e.children(::simplify).let { if (it.nodes().any { n -> n is Fn && (n.f == F.DELTA || n.f == F.DELTA1 || n.f == F.DELTA2) }) sift(it) else it }
     val forms = LinkedHashSet<Expr>()
     forms += base
     fun offer(f: () -> Expr) {
@@ -424,5 +440,6 @@ fun simplify(e: Expr): Expr {
         offer { expand(toExponential(wide)) }
         offer { pullCommon(expand(toExponential(wide))) }
     }
+    if ((F.RE in fns || F.IM in fns) && F.ARG !in fns) offer { expand(rejoin(wide)) }
     return forms.minBy(::score).also { Budget.check() }
 }

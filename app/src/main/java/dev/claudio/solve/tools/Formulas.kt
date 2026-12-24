@@ -196,17 +196,17 @@ object Formulas {
         """),
         Chapter("series", """
             # power series
-            e^{x}=\S{k=0}{∞}{\f{x^{k}}{k!}}
-            sin(x)=\S{k=0}{∞}{\f{(-1)^{k}x^{2k+1}}{(2k+1)!}}
-            cos(x)=\S{k=0}{∞}{\f{(-1)^{k}x^{2k}}{(2k)!}}
-            sinh(x)=\S{k=0}{∞}{\f{x^{2k+1}}{(2k+1)!}}
-            cosh(x)=\S{k=0}{∞}{\f{x^{2k}}{(2k)!}}
-            \f{1}{1-x}=\S{k=0}{∞}{x^{k}} | |x| < 1
-            \f{1}{1+x}=\S{k=0}{∞}{(-1)^{k}x^{k}} | |x| < 1
-            ln(1+x)=\S{k=1}{∞}{\f{(-1)^{k+1}x^{k}}{k}} | −1 < x ≤ 1
-            atan(x)=\S{k=0}{∞}{\f{(-1)^{k}x^{2k+1}}{2k+1}} | |x| ≤ 1
-            atanh(x)=\S{k=0}{∞}{\f{x^{2k+1}}{2k+1}} | |x| < 1
-            f(x)=\S{k=0}{∞}{\f{f^{(k)}(a)}{k!}(x-a)^{k}} | Taylor series around a
+            e^{x}=\S{k}{0}{∞}{\f{x^{k}}{k!}}
+            sin(x)=\S{k}{0}{∞}{\f{(-1)^{k}x^{2k+1}}{(2k+1)!}}
+            cos(x)=\S{k}{0}{∞}{\f{(-1)^{k}x^{2k}}{(2k)!}}
+            sinh(x)=\S{k}{0}{∞}{\f{x^{2k+1}}{(2k+1)!}}
+            cosh(x)=\S{k}{0}{∞}{\f{x^{2k}}{(2k)!}}
+            \f{1}{1-x}=\S{k}{0}{∞}{x^{k}} | |x| < 1
+            \f{1}{1+x}=\S{k}{0}{∞}{(-1)^{k}x^{k}} | |x| < 1
+            ln(1+x)=\S{k}{1}{∞}{\f{(-1)^{k+1}x^{k}}{k}} | −1 < x ≤ 1
+            atan(x)=\S{k}{0}{∞}{\f{(-1)^{k}x^{2k+1}}{2k+1}} | |x| ≤ 1
+            atanh(x)=\S{k}{0}{∞}{\f{x^{2k+1}}{2k+1}} | |x| < 1
+            f(x)=\S{k}{0}{∞}{\f{f^{(k)}(a)}{k!}(x-a)^{k}} | Taylor series around a
             # first terms, near x = 0
             e^{x}=1+x+\f{x^{2}}{2}+\f{x^{3}}{6}+…
             sin(x)=x-\f{x^{3}}{6}+\f{x^{5}}{120}-…
@@ -218,47 +218,47 @@ object Formulas {
             \s{1+x}=1+\f{x}{2}-\f{x^{2}}{8}+…
             \f{1}{\s{1+x}}=1-\f{x}{2}+\f{3x^{2}}{8}-…
             # finite sums
-            \S{k=1}{n}{k}=\f{n(n+1)}{2}
-            \S{k=1}{n}{k^{2}}=\f{n(n+1)(2n+1)}{6}
-            \S{k=1}{n}{k^{3}}=\f{n^{2}(n+1)^{2}}{4}
-            \S{k=1}{n}{(2k-1)}=n^{2}
-            \S{k=0}{n}{q^{k}}=\f{1-q^{n+1}}{1-q} | q ≠ 1
+            \S{k}{1}{n}{k}=\f{n(n+1)}{2}
+            \S{k}{1}{n}{k^{2}}=\f{n(n+1)(2n+1)}{6}
+            \S{k}{1}{n}{k^{3}}=\f{n^{2}(n+1)^{2}}{4}
+            \S{k}{1}{n}{(2k-1)}=n^{2}
+            \S{k}{0}{n}{q^{k}}=\f{1-q^{n+1}}{1-q} | q ≠ 1
             # infinite sums
-            \S{k=0}{∞}{q^{k}}=\f{1}{1-q} | |q| < 1
-            \S{k=1}{∞}{k q^{k}}=\f{q}{(1-q)^{2}} | |q| < 1
-            \S{k=1}{∞}{\f{1}{k^{2}}}=\f{π^{2}}{6}
-            \S{k=1}{∞}{\f{1}{k^{4}}}=\f{π^{4}}{90}
-            \S{k=1}{∞}{\f{(-1)^{k+1}}{k}}=ln(2)
-            \S{k=0}{∞}{\f{(-1)^{k}}{2k+1}}=\f{π}{4}
-            \S{k=0}{∞}{\f{1}{k!}}=e
-            \S{k=1}{∞}{\f{1}{k(k+1)}}=1
+            \S{k}{0}{∞}{q^{k}}=\f{1}{1-q} | |q| < 1
+            \S{k}{1}{∞}{k q^{k}}=\f{q}{(1-q)^{2}} | |q| < 1
+            \S{k}{1}{∞}{\f{1}{k^{2}}}=\f{π^{2}}{6}
+            \S{k}{1}{∞}{\f{1}{k^{4}}}=\f{π^{4}}{90}
+            \S{k}{1}{∞}{\f{(-1)^{k+1}}{k}}=ln(2)
+            \S{k}{0}{∞}{\f{(-1)^{k}}{2k+1}}=\f{π}{4}
+            \S{k}{0}{∞}{\f{1}{k!}}=e
+            \S{k}{1}{∞}{\f{1}{k(k+1)}}=1
             # does it converge?
-            \S{k=1}{∞}{\f{1}{k^{p}}} | converges only for p > 1
-            \L{k→∞}{\a{\f{a_{k+1}}{a_{k}}}}<1 | ratio test: the sum of aₖ converges; above 1 it does not
-            \L{k→∞}{\r{k}{\a{a_{k}}}}<1 | root test, the same way
+            \S{k}{1}{∞}{\f{1}{k^{p}}} | converges only for p > 1
+            \L{k}{∞}{\a{\f{a_{k+1}}{a_{k}}}}<1 | ratio test: the sum of aₖ converges; above 1 it does not
+            \L{k}{∞}{\r{k}{\a{a_{k}}}}<1 | root test, the same way
             # Fourier series, period T, ω = 2π/T
-            f(t)=\f{a_{0}}{2}+\S{n=1}{∞}{(a_{n}cos(n ω t)+b_{n}sin(n ω t))}
+            f(t)=\f{a_{0}}{2}+\S{n}{1}{∞}{(a_{n}cos(n ω t)+b_{n}sin(n ω t))}
             a_{n}=\f{2}{T}\I{0}{T}{f(t)cos(n ω t)}{t}
             b_{n}=\f{2}{T}\I{0}{T}{f(t)sin(n ω t)}{t}
         """),
         Chapter("limits", """
             # at zero
-            \L{x→0}{\f{sin(x)}{x}}=1
-            \L{x→0}{\f{tan(x)}{x}}=1
-            \L{x→0}{\f{1-cos(x)}{x^{2}}}=\f{1}{2}
-            \L{x→0}{\f{e^{x}-1}{x}}=1
-            \L{x→0}{\f{a^{x}-1}{x}}=ln(a)
-            \L{x→0}{\f{ln(1+x)}{x}}=1
-            \L{x→0}{\f{(1+x)^{a}-1}{x}}=a
-            \L{x→0}{x^{a}ln(x)}=0 | a > 0, from the right
+            \L{x}{0}{\f{sin(x)}{x}}=1
+            \L{x}{0}{\f{tan(x)}{x}}=1
+            \L{x}{0}{\f{1-cos(x)}{x^{2}}}=\f{1}{2}
+            \L{x}{0}{\f{e^{x}-1}{x}}=1
+            \L{x}{0}{\f{a^{x}-1}{x}}=ln(a)
+            \L{x}{0}{\f{ln(1+x)}{x}}=1
+            \L{x}{0}{\f{(1+x)^{a}-1}{x}}=a
+            \L{x}{0}{x^{a}ln(x)}=0 | a > 0, from the right
             # at infinity
-            \L{x→∞}{(1+\f{1}{x})^{x}}=e
-            \L{x→∞}{(1+\f{a}{x})^{x}}=e^{a}
-            \L{x→∞}{\f{ln(x)}{x^{a}}}=0 | a > 0
-            \L{x→∞}{\f{x^{n}}{e^{x}}}=0
-            \L{x→∞}{\r{x}{x}}=1
+            \L{x}{∞}{(1+\f{1}{x})^{x}}=e
+            \L{x}{∞}{(1+\f{a}{x})^{x}}=e^{a}
+            \L{x}{∞}{\f{ln(x)}{x^{a}}}=0 | a > 0
+            \L{x}{∞}{\f{x^{n}}{e^{x}}}=0
+            \L{x}{∞}{\r{x}{x}}=1
             # l'Hôpital
-            \L{x→a}{\f{f}{g}}=\L{x→a}{\f{f′}{g′}} | when f/g tends to 0/0 or ∞/∞
+            \L{x}{a}{\f{f}{g}}=\L{x}{a}{\f{f′}{g′}} | when f/g tends to 0/0 or ∞/∞
         """),
         Chapter("algebra", """
             # products
@@ -266,8 +266,8 @@ object Formulas {
             (a±b)^{3}=a^{3}±3a^{2}b+3a b^{2}±b^{3}
             a^{2}-b^{2}=(a-b)(a+b)
             a^{3}±b^{3}=(a±b)(a^{2}∓a b+b^{2})
-            a^{n}-b^{n}=(a-b)\S{k=0}{n-1}{a^{n-1-k}b^{k}}
-            (a+b)^{n}=\S{k=0}{n}{\f{n!}{k!(n-k)!}a^{n-k}b^{k}}
+            a^{n}-b^{n}=(a-b)\S{k}{0}{n-1}{a^{n-1-k}b^{k}}
+            (a+b)^{n}=\S{k}{0}{n}{\f{n!}{k!(n-k)!}a^{n-k}b^{k}}
             # quadratics, a x² + b x + c = 0
             x_{"1,2"}=\f{-b±\s{b^{2}-4a c}}{2a}
             x_{1}+x_{2}=-\f{b}{a}

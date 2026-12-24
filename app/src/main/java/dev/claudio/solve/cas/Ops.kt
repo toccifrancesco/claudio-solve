@@ -15,7 +15,7 @@ import dev.claudio.solve.math.sum
 import dev.claudio.solve.math.times
 import dev.claudio.solve.math.unaryMinus
 
-/** Arithmetic that also knows vectors and matrices, and the vector derivatives. */
+/** Arithmetic that also knows vectors and matrices. */
 object Ops {
     private fun sizes(): Nothing = throw MathError("THE SIZES DON'T MATCH")
 
@@ -90,73 +90,64 @@ object Ops {
     }
 
     fun det(a: Expr, t: Trace): Expr {
-        if (a !is Mat || a.rows != a.cols) throw MathError("NEEDS A SQUARE MATRIX")
-        val d = simplify(minor(a))
-        t.add("determinant", if (a.rows == 2) "det(\\m2x2{a}{b}{c}{d})=a d-b c" else "det(\\m3x3{a}{b}{c}{d}{e}{f}{g}{h}{k})=a(e k-f h)-b(d k-f g)+c(d h-e g)", "det(${s(a)})=${s(d)}")
+        val d = simplify(determinant(square(a)))
+        if ((a as Mat).rows > 3) t.add("determinant", "det(A)=a_{11}M_{11}-a_{12}M_{12}+a_{13}M_{13}-…", "det(${s(a)})=${s(d)}")
+        else t.add("determinant", if (a.rows == 2) "det(\\m2x2{a}{b}{c}{d})=a d-b c" else "det(\\m3x3{a}{b}{c}{d}{e}{f}{g}{h}{k})=a(e k-f h)-b(d k-f g)+c(d h-e g)", "det(${s(a)})=${s(d)}")
         return d
     }
 
-    private fun minor(a: Mat): Expr = when (a.rows) {
-        1 -> a.cells[0]
-        2 -> a[0, 0] * a[1, 1] - a[0, 1] * a[1, 0]
-        else -> sum((0 until a.cols).filter { !isZero(a[0, it]) }.map { c ->
-            val m = minor(Mat.of(a.rows - 1, a.cols - 1) { r, k -> a[r + 1, if (k < c) k else k + 1] })
-            (if (c % 2 == 0) a[0, c] else -a[0, c]) * m
-        }).let(::expand)
+    fun square(a: Expr): Mat = (a as? Mat)?.takeIf { it.rows == it.cols } ?: throw MathError("NEEDS A SQUARE MATRIX")
+
+    private fun determinant(a: Mat): Expr = if (a.cells.all { it is Num }) numberDeterminant(a) else {
+        // Along the first row, then the second... remembering every smaller determinant met on the way.
+        val known = HashMap<Int, Expr>()
+        fun minor(r: Int, free: Int): Expr = if (r == a.rows) Num.ONE else known.getOrPut(free) {
+            val cols = (0 until a.cols).filter { free shr it and 1 == 1 }
+            expand(sum(cols.mapIndexedNotNull { i, c ->
+                if (isZero(a[r, c])) null else (if (i % 2 == 0) a[r, c] else -a[r, c]) * minor(r + 1, free and (1 shl c).inv())
+            }))
+        }
+        minor(0, (1 shl a.cols) - 1)
+    }
+
+    /** Down to a triangle: the product of what is left on the diagonal. */
+    private fun numberDeterminant(a: Mat): Num {
+        val m = Array(a.rows) { r -> Array(a.cols) { c -> a[r, c] as Num } }
+        var d = Num.ONE
+        for (c in m.indices) {
+            val p = (c until m.size).firstOrNull { !m[it][c].isZero } ?: return Num.ZERO
+            if (p != c) { m[c] = m[p].also { m[p] = m[c] }; d = -d }
+            d *= m[c][c]
+            val k = m[c][c].inverse()
+            for (r in c + 1 until m.size) {
+                val f = m[r][c] * k
+                if (!f.isZero) for (j in c until m.size) m[r][j] = m[r][j] + -(f * m[c][j])
+            }
+        }
+        return d
     }
 
     fun inverse(a: Mat, t: Trace): Mat {
-        if (a.rows != a.cols) throw MathError("NEEDS A SQUARE MATRIX")
-        val n = a.rows
+        val n = square(a).rows
         if (isZero(det(a, t))) throw MathError("NO INVERSE: DETERMINANT IS 0")
-        val columns = (0 until n).map { k ->
-            solveSquare(List(n) { r -> MutableList(n + 1) { c -> if (c < n) a[r, c] else if (r == k) Num.ONE else Num.ZERO } }) ?: throw MathError("NO INVERSE")
-        }
-        val m = Mat.of(n, n) { r, c -> columns[c][r] }
-        t.add("inverse", if (n == 2) "\\m2x2{a}{b}{c}{d}^{-1}=\\f{1}{a d-b c}\\m2x2{d}{-b}{-c}{a}" else "A A^{-1}=I", "${s(a)}^{-1}=${s(m)}")
+        val side = reduceSquare(List(n) { r -> MutableList(2 * n) { c -> if (c < n) a[r, c] else if (r == c - n) Num.ONE else Num.ZERO } }) ?: throw MathError("NO INVERSE")
+        val m = Mat.of(n, n) { r, c -> side[r][c + n] }
+        if (n == 2) t.add("inverse", "\\m2x2{a}{b}{c}{d}^{-1}=\\f{1}{a d-b c}\\m2x2{d}{-b}{-c}{a}", "${s(a)}^{-1}=${s(m)}")
+        else t.add("inverse: clear A down to the identity, doing the same to I beside it", "(A,I)  →  (I,A^{-1})", "${s(a)}^{-1}=${s(m)}")
         return m
     }
 
     fun transpose(a: Expr): Expr = if (a is Mat) Mat.of(a.cols, a.rows) { r, c -> a[c, r] } else a
 
-    // ---- ∇, in Cartesian coordinates ----
-
-    private val axes = listOf("x", "y", "z")
-    private fun d(x: String, e: Expr) = "\\d{$x}{${s(e)}}"
-
-    fun gradient(f: Expr, t: Trace): Expr {
-        if (f is Mat) throw MathError("GRADIENT NEEDS A SCALAR FIELD")
-        val used = if (f.has("z")) axes else axes.take(2)
-        val m = Mat.vector(used.map { simplify(diff(f, it)) })
-        t.add("gradient", "grad f=\\m3x1{\\d{x}{f}}{\\d{y}{f}}{\\d{z}{f}}", *used.mapIndexed { i, x -> "${d(x, f)}=${s(m.cells[i])}" }.toTypedArray())
-        return m
+    fun trace(a: Expr, t: Trace): Expr {
+        val m = square(a)
+        return simplify(sum((0 until m.rows).map { m[it, it] })).also { t.add("trace", "tr(\\m2x2{a}{b}{c}{d})=a+d", "tr(${s(a)})=${s(it)}") }
     }
 
-    private fun field(f: Expr): Mat = (f as? Mat)?.takeIf { it.isVector && it.rows in 2..3 } ?: throw MathError("NEEDS A VECTOR FIELD")
-
-    fun divergence(f: Expr, t: Trace): Expr {
-        val v = field(f)
-        val parts = v.cells.mapIndexed { i, c -> simplify(diff(c, axes[i])) }
-        val r = simplify(sum(parts))
-        t.add("divergence", "div F=\\d{x}{P}+\\d{y}{Q}+\\d{z}{R}", *v.cells.mapIndexed { i, c -> "${d(axes[i], c)}=${s(parts[i])}" }.toTypedArray(), "div F=${s(r)}")
-        return r
-    }
-
-    fun curl(f: Expr, t: Trace): Expr {
-        val v = field(f)
-        val (p, q, r) = v.cells + listOfNotNull(Num.ZERO.takeIf { v.rows == 2 })
-        val pairs = listOf(Triple(r, "y", q) to "z", Triple(p, "z", r) to "x", Triple(q, "x", p) to "y")
-        val m = Mat.vector(pairs.map { (a, w) -> simplify(diff(a.first, a.second) - diff(a.third, w)) })
-        t.add("curl", "curl F=\\m3x1{\\d{y}{R}-\\d{z}{Q}}{\\d{z}{P}-\\d{x}{R}}{\\d{x}{Q}-\\d{y}{P}}",
-            *pairs.mapIndexed { i, (a, w) -> "${d(a.second, a.first)}-${d(w, a.third)}=${s(m.cells[i])}" }.toTypedArray())
-        return m
-    }
-
-    fun laplacian(f: Expr, t: Trace): Expr {
-        if (f is Mat) return f.map { laplacian(it, t) }
-        val parts = axes.map { simplify(diff(diff(f, it), it)) }
-        val r = simplify(sum(parts))
-        t.add("laplacian", "lap f=\\d{x}{\\d{x}{f}}+\\d{y}{\\d{y}{f}}+\\d{z}{\\d{z}{f}}", "${parts.joinToString("+") { s(it).let { p -> if (p.startsWith("−")) "($p)" else p } }}=${s(r)}")
-        return r
+    fun rank(a: Expr, t: Trace): Expr {
+        val m = a as? Mat ?: throw MathError("NEEDS A MATRIX")
+        val e = echelon(m)
+        t.add("clear the columns, count the rows left", null, "${s(m)}  →  ${s(e.table)}", "rank=${e.pivots.size}")
+        return Num.of(e.pivots.size.toLong())
     }
 }

@@ -13,8 +13,8 @@ android {
         applicationId = "dev.claudio.solve"
         minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.3.4"
+        versionCode = 14
+        versionName = "0.9.0"
     }
 
     buildTypes {
@@ -35,6 +35,9 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // The fuzz tests take most of the time: let the other classes run beside them.
+    testOptions.unitTests.all { it.maxParallelForks = 4 }
 }
 
 dependencies {

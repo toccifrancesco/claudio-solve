@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,10 +50,12 @@ import dev.claudio.design.Doto
 import dev.claudio.design.SpaceMono
 import dev.claudio.design.TeColors
 import dev.claudio.design.TeShape
+import dev.claudio.solve.code.Base
 import dev.claudio.solve.edit.BoxKind
 import dev.claudio.solve.edit.Box as MathBox
 import dev.claudio.solve.edit.Glyph
 import dev.claudio.solve.edit.Tokens
+import dev.claudio.solve.math.Letters
 
 /** What is printed on a key: text, a piece of math ("x^{2}" in the tape's notation), or a drawn mark. */
 sealed interface Legend {
@@ -72,6 +75,8 @@ class Key(
     val repeats: Boolean = false,
     val big: Boolean = false,
     val keepsShift: Boolean = false,
+    /** The size of the legend, when the usual one is too much for the key. */
+    val size: Float? = null,
     val act: CalcModel.() -> Unit,
 )
 
@@ -162,18 +167,19 @@ fun sciPad(hyp: Boolean, degrees: Boolean, onSecond: () -> Unit, onHyp: () -> Un
 
 private val swapUnit = Second(word("i/j"), "imaginary unit i or j") { toggleImaginary() }
 
-/** Letters, equations, calculus and vectors. [onPick] opens the matrix size picker, [onFunctions] all the functions. */
-fun symPad(onSecond: () -> Unit, onPick: () -> Unit, onFunctions: () -> Unit): List<Pair<Float, List<Key>>> {
+/**
+ * Letters, equations, calculus and vectors. [letters] are the three of the coordinates in use; [onPanel] opens
+ * the panels that take the place of the keys.
+ */
+fun symPad(letters: List<String>, onSecond: () -> Unit, onPanel: (Panel) -> Unit): List<Pair<Float, List<Key>>> {
     fun letter(t: String, second: String) = Key(word(t), t, Ink.Second, filled = true, second = Second(word(second), second) { type(second) }) { type(t) }
     fun calc(code: String, name: String, scale: Float, second: Second, act: CalcModel.() -> Unit) =
         Key(Legend.Math(code, scale = scale), name, Ink.Calculus, filled = true, second = second, act = act)
-    fun field(t: String, name: String, second: String, secondName: String) =
-        Key(Legend.Math(t), name, Ink.Vector, filled = true, second = Second(Legend.Math(second), secondName, call(second)), act = call(t))
     fun op2(t: String, name: String, second: Second) = Key(Legend.Word(t), name, Ink.Operator, filled = true, big = true, second = second) { type(t) }
     return listOf(
         0.68f to listOf(
             Key(word("2ND"), "second functions", Ink.Second, keepsShift = true) { onSecond() },
-            Key(word("f(x)"), "all functions", Ink.Trig) { onFunctions() },
+            Key(word("f(x)"), "all functions", Ink.Trig) { onPanel(Panel.FUNCTIONS) },
             Key(Legend.Mark(Marks.LEFT), "cursor left", second = Second(Legend.Mark(Marks.UP), "cursor up") { up() }) { left() },
             Key(Legend.Mark(Marks.RIGHT), "cursor right", second = Second(Legend.Mark(Marks.DOWN), "cursor down") { down() }) { right() },
             Key(word("("), "open parenthesis", second = Second(Legend.Math("\\a{}"), "absolute value") { box(BoxKind.ABS) }) { type("(") },
@@ -181,8 +187,9 @@ fun symPad(onSecond: () -> Unit, onPick: () -> Unit, onFunctions: () -> Unit): L
             Key(word("≈"), "exact or decimal", second = swapUnit) { toggleExact() },
         ),
         0.8f to listOf(
-            letter("x", "a"), letter("y", "b"), letter("z", "c"),
+            letter(letters[0], "a"), letter(letters[1], "b"), letter(letters[2], "c"),
             letter("t", "π"),
+            Key(word("A…ω"), "all letters", Ink.Second) { onPanel(Panel.LETTERS) },
             Key(Legend.Math("i"), "imaginary unit", Ink.Value, filled = true, second = Second(word("e"), "e") { type("e") }) { type("i") },
             Key(word("="), "equals sign", second = Second(word("∞"), "infinity") { type("∞") }) { type(Tokens.EQUALS) },
         ),
@@ -190,11 +197,13 @@ fun symPad(onSecond: () -> Unit, onPick: () -> Unit, onFunctions: () -> Unit): L
             calc("\\d{x}{}", "derivative", .8f, Second(Legend.Math("\\D{x}{}{a}", scale = .8f), "derivative at a point", word("x=a")) { box(BoxKind.SLOPE, 0 to "x") }) { box(BoxKind.DERIVATIVE, 0 to "x") },
             calc("\\i{}{x}", "integral", .85f, Second(Legend.Math("\\I{a}{b}{}{x}", scale = .8f), "definite integral", word("a→b")) { box(BoxKind.AREA, 3 to "x") }) { box(BoxKind.INTEGRAL, 1 to "x") },
             Key(Legend.Math("\\q2{=}{=}", scale = .75f), "system of two equations", Ink.Vector, filled = true,
-                second = Second(Legend.Math("\\q3{}{}{}", scale = .5f), "system of three equations", word("3 eq")) { grid(MathBox.system(3)) }) { grid(MathBox.system(2)) },
+                second = Second(Legend.Math("\\q3{}{}{}", scale = .5f), "system of up to six equations", word("3–6")) { onPanel(Panel.EQUATIONS) }) { grid(MathBox.system(2)) },
             Key(Legend.Math("\\m3x1{}{}{}", scale = .52f), "vector", Ink.Vector, filled = true,
-                second = Second(Legend.Math("\\m2x2{}{}{}{}", scale = .7f), "matrix of any size", word("m×n")) { onPick() }) { grid(MathBox.matrix(3, 1)) },
-            field("grad", "gradient", "lap", "laplacian"),
-            field("div", "divergence", "curl", "curl"),
+                second = Second(Legend.Math("\\m2x2{}{}{}{}", scale = .7f), "matrix of any size", word("m×n")) { onPanel(Panel.SIZE) }) { grid(MathBox.matrix(3, 1)) },
+            Key(Legend.Math("grad", scale = 1.25f), "gradient, divergence, curl, laplacian", Ink.Vector, filled = true,
+                second = Second(word("eig"), "eigenvalues and eigenvectors", call("eig"))) { onPanel(Panel.NABLA) },
+            Key(Legend.Math("y′ laplace", scale = .95f), "differential equations, transforms, Bode and Nyquist", Ink.Calculus, filled = true) { onPanel(Panel.SIGNALS) },
+            Key(word("lim Σ"), "limits, sums, series, poles, inequalities", Ink.Calculus, filled = true) { onPanel(Panel.ANALYSIS) },
         ),
         0.8f to listOf(
             Key(Legend.Math("\\f{}{}"), "fraction", Ink.Shape, filled = true, second = Second(Legend.Math("^{−1}", "x"), "one over") { inverse() }) { fraction() },
@@ -227,7 +236,115 @@ fun functionPad(): List<Pair<Float, List<Key>>> {
         1f to listOf(f("ln", Ink.Log), f("log", Ink.Log), Key(Legend.Math("\\l{}"), "log with a base", Ink.Log, filled = true) { logBase() }, Key(Legend.Math("e^{}"), "e to the power", Ink.Log, filled = true) { powerOf("e") }),
         1f to listOf(f("Re", Ink.Value), f("Im", Ink.Value), f("arg", Ink.Value), f("conj", Ink.Value)),
         1f to listOf(Key(Legend.Math("\\a{}"), "absolute value", Ink.Shape, filled = true) { box(BoxKind.ABS) }, infix("!", "factorial"), infix("nCr", "combinations"), infix("mod", "modulo")),
+        1f to listOf(f("det", Ink.Vector), f("tr", Ink.Vector), f("rank", Ink.Vector), f("eig", Ink.Vector), Key(Legend.Math("ᵀ", "A"), "transpose", Ink.Vector, filled = true) { type(Tokens.TRANSPOSE) }),
         0.8f to listOf(Key(Legend.Mark("M5,5l14,14 M19,5l-14,14"), "close") {}),
+    )
+}
+
+/** Limits, sums and products, series, poles, and the signs of an inequality. */
+fun analysisPad(): List<Pair<Float, List<Key>>> {
+    fun calc(code: String, name: String, scale: Float, act: CalcModel.() -> Unit) = Key(Legend.Math(code, scale = scale), name, Ink.Calculus, filled = true, act = act)
+    fun sign(t: String, name: String) = Key(word(t), name, Ink.Operator, filled = true, big = true) { type(t) }
+    return listOf(
+        1f to listOf(
+            calc("\\L{x}{a}{}", "limit", 1.55f) { box(BoxKind.LIMIT, 0 to "x") },
+            calc("\\L{x}{∞}{}", "limit at infinity", 1.55f) { box(BoxKind.LIMIT, 0 to "x", 1 to "∞") },
+            calc("\\L{x}{a⁺}{}", "limit from the right", 1.55f) { box(BoxKind.LIMIT, 0 to "x", 1 to "⁺") },
+            calc("\\L{x}{a⁻}{}", "limit from the left", 1.55f) { box(BoxKind.LIMIT, 0 to "x", 1 to "⁻") },
+        ),
+        1.25f to listOf(
+            calc("\\S{k}{1}{n}{}", "sum", 1.55f) { box(BoxKind.SUM, 0 to "k") },
+            calc("\\S{k}{1}{∞}{}", "endless sum", 1.55f) { box(BoxKind.SUM, 0 to "k", 2 to "∞") },
+            calc("\\P{k}{1}{n}{}", "product", 1.55f) { box(BoxKind.PRODUCT, 0 to "k") },
+            calc("\\P{k}{1}{∞}{}", "endless product", 1.55f) { box(BoxKind.PRODUCT, 0 to "k", 2 to "∞") },
+        ),
+        1.1f to listOf(
+            calc("\\T{x}{a}{n}{}", "Taylor series", 1.55f) { box(BoxKind.TAYLOR, 0 to "x") },
+            calc("\\R{z}{a}{}", "residue", 1.55f) { box(BoxKind.RESIDUE, 0 to "z") },
+            Key(word("poles"), "poles and zeros", Ink.Calculus, filled = true, act = call("poles")),
+            Key(word("∞"), "infinity", Ink.Value, filled = true, big = true) { type("∞") },
+        ),
+        1f to listOf(sign("<", "less than"), sign(">", "greater than"), sign("≤", "at most"), sign("≥", "at least")),
+        0.8f to listOf(Key(Legend.Mark("M5,5l14,14 M19,5l-14,14"), "close") {}),
+    )
+}
+
+/** Differential equations, transforms, and the response of a system. */
+fun signalsPad(hertz: Boolean): List<Pair<Float, List<Key>>> {
+    fun calc(code: String, name: String, scale: Float, act: CalcModel.() -> Unit) = Key(Legend.Math(code, scale = scale), name, Ink.Calculus, filled = true, act = act)
+    fun shape(code: String, name: String, scale: Float, act: CalcModel.() -> Unit) = Key(Legend.Math(code, scale = scale), name, Ink.Vector, filled = true, act = act)
+    val time = if (hertz) "f" else "ω"
+    return listOf(
+        1f to listOf(
+            Key(Legend.Math("y′", scale = 1.5f), "first derivative of the unknown", Ink.Second, filled = true) { prime(1) },
+            Key(Legend.Math("y′′", scale = 1.5f), "second derivative of the unknown", Ink.Second, filled = true) { prime(2) },
+            shape("\\q2{y′=…}{y(0)=}", "differential equation with its starting value", .95f) { starts(1) },
+            shape("\\q3{y′′=…}{y(0)=}{y′(0)=}", "differential equation of second order with its starting values", .72f) { starts(2) },
+        ),
+        1f to listOf(
+            calc("laplace", "Laplace transform", 1.6f, call("laplace")), calc("ilaplace", "inverse Laplace transform", 1.6f, call("ilaplace")),
+            calc("fourier", "Fourier transform", 1.6f, call("fourier")), calc("ifourier", "inverse Fourier transform", 1.6f, call("ifourier")),
+        ),
+        1f to listOf(
+            calc("step(t)", "unit step", 1.3f, call("step")), calc("delta(t)", "impulse", 1.3f, call("delta")),
+            calc("\\F{t}{0}{T}{N}{}", "Fourier series of a periodic signal", 1.3f) { box(BoxKind.HARMONICS, 0 to "t", 1 to "−π", 2 to "π", 3 to "5") },
+            Key(Legend.Math("X($time)", scale = 1.2f), if (hertz) "Fourier in hertz; tap for radians per second" else "Fourier in radians per second; tap for hertz", Ink.Second, keepsShift = true) { toggleHertz() },
+        ),
+        1f to listOf(
+            Key(word("bode"), "Bode diagram", Ink.Calculus, filled = true, act = call("bode")), Key(word("nyquist"), "Nyquist diagram", Ink.Calculus, filled = true, act = call("nyquist")),
+            shape("\\Z{…}{…}{…}", "transfer function from zeros, poles and gain", .8f) { box(BoxKind.FACTORS, 2 to "1") },
+            Key(word("poles"), "poles and zeros", Ink.Calculus, filled = true, act = call("poles")),
+        ),
+        0.8f to listOf(Key(Legend.Mark("M5,5l14,14 M19,5l-14,14"), "close") {}),
+    )
+}
+
+/** What can take the place of the symbolic keys for a moment. */
+enum class Panel { NONE, FUNCTIONS, ANALYSIS, SIGNALS, LETTERS, NABLA, SIZE, EQUATIONS }
+
+/** Every letter; the complex ones are green. Holding one switches it. */
+fun letterPad(page: Int, complex: Set<String>, onClose: () -> Unit): List<Pair<Float, List<Key>>> {
+    fun tab(i: Int, text: String, name: String) = Key(word(text), name, TeColors.White, filled = page == i) { openAlphabet(i) }
+    fun letter(t: String): Key {
+        val on = t in complex
+        return Key(word(t), if (on) "$t, complex" else t, if (on) Ink.Value else Ink.Second, filled = true,
+            second = Second(word(if (on) "ℂ" else "ℝ"), if (on) "make $t real" else "make $t complex") { toggleComplex(t) }) { type(t); onClose() }
+    }
+    val rows = when (page) {
+        0 -> Letters.latin.sorted().chunked(7)
+        1 -> Letters.capitals.sorted().chunked(6)
+        else -> (Letters.greek.sorted() + Letters.greekCapitals).chunked(6)
+    }
+    return listOf(.7f to listOf(tab(0, "a–z", "small letters"), tab(1, "A–Z", "capital letters"), tab(2, "α–ω", "greek letters"), Key(Legend.Mark("M5,5l14,14 M19,5l-14,14"), "close") { onClose() })) +
+        rows.map { r -> 1f to r.map(::letter) }
+}
+
+/** The programmer's keys; digits the base doesn't have are switched off. */
+fun codePad(base: Base): List<Pair<Float, List<Key>>> {
+    fun digit(t: String): Key { val on = base.has(t); return Key(Legend.Word(t, dots = t[0].isDigit()), t, if (on) TeColors.White else TeColors.Line, size = if (t[0].isDigit()) 28f else 21f) { if (on) code.type(t) } }
+    fun bitwise(t: String, name: String, shown: String = t) = Key(word(shown), name, Ink.Calculus, filled = true) { code.type(t) }
+    fun shift(t: String, name: String) = Key(word(t), name, Ink.Shape, filled = true) { code.type(t) }
+    fun op(t: String, name: String) = Key(word(t), name, Ink.Operator, filled = true, size = 23f) { code.type(t) }
+    return listOf(
+        .8f to listOf(bitwise("AND", "and"), bitwise("OR", "or"), bitwise("XOR", "exclusive or"), bitwise("NOT", "not"), bitwise("NAND", "not and"), bitwise("NOR", "not or")),
+        .8f to listOf(shift("<<", "shift left"), shift(">>", "shift right, keeping the sign"), shift(">>>", "shift right with zeros"), shift("ROL", "rotate left"), shift("ROR", "rotate right"), Key(word("BSWAP"), "swap the bytes", Ink.Shape, filled = true, size = 11f) { code.type("BSWAP") }),
+        1f to listOf(digit("A"), digit("7"), digit("8"), digit("9"), Key(Legend.Mark(Marks.DELETE), "delete", repeats = true, big = true) { code.backspace() }, Key(word("AC"), "clear", Ink.Clear, filled = true, size = 17f, second = Second(Legend.Mark(Marks.TAPE), "clear tape") { code.clearTape() }) { code.clear() }),
+        1f to listOf(digit("B"), digit("4"), digit("5"), digit("6"), op("×", "times"), op("÷", "divide")),
+        1f to listOf(digit("C"), digit("1"), digit("2"), digit("3"), op("+", "plus"), op("−", "minus")),
+        1f to listOf(digit("D"), digit("0"), Key(word("("), "open parenthesis") { code.type("(") }, Key(word(")"), "close parenthesis") { code.type(")") }, Key(word("mod"), "remainder", Ink.Operator, filled = true) { code.type("mod") }, Key(word("ANS"), "last answer", Ink.Value, filled = true) { code.type("ANS") }),
+        1f to listOf(digit("E"), digit("F"), Key(Legend.Mark(Marks.LEFT), "cursor left", repeats = true) { code.left() }, Key(Legend.Mark(Marks.RIGHT), "cursor right", repeats = true) { code.right() }, Key(word("="), "equals", TeColors.White, filled = true, size = 23f, weight = 2f) { code.equals() }),
+    )
+}
+
+/** Numbers for the floating-point page, and what isn't one. */
+fun floatPad(): List<Pair<Float, List<Key>>> {
+    fun digit(t: String) = Key(Legend.Word(t, dots = true), t, big = true) { code.typeFloat(t) }
+    fun special(t: String, name: String) = Key(word(t), name, Ink.Value, filled = true) { code.typeFloat(t) }
+    return listOf(
+        1f to listOf(digit("7"), digit("8"), digit("9"), Key(Legend.Mark(Marks.DELETE), "delete", repeats = true, big = true) { code.typeFloat("DEL") }, Key(word("AC"), "clear", Ink.Clear, filled = true, big = true) { code.typeFloat("AC") }),
+        1f to listOf(digit("4"), digit("5"), digit("6"), Key(word("±"), "change sign", Ink.Operator, filled = true, big = true) { code.typeFloat("±") }, Key(word("EE"), "times ten to the", big = true) { code.typeFloat("E") }),
+        1f to listOf(digit("1"), digit("2"), digit("3"), special("∞", "infinity"), special("NaN", "not a number")),
+        1f to listOf(digit("0"), Key(word("."), "point", big = true) { code.typeFloat(".") }, Key(word("BITS TO INTEGERS"), "use the bits as an integer", Ink.Operator, filled = true, weight = 3f) { code.asInteger() }),
     )
 }
 
@@ -332,7 +449,7 @@ private fun KeyCap(key: Key, shift: Boolean, math: MathLayout, modifier: Modifie
             }
         }
         val main = if (armed) second!!.legend else key.legend
-        val size = when {
+        val size = key.size ?: when {
             main is Legend.Word && main.dots -> 36f
             key.big -> if (main is Legend.Word && main.text.length > 1) 19f else 28f
             main is Legend.Word && main.text.length == 1 -> 20f
@@ -346,10 +463,11 @@ private fun KeyCap(key: Key, shift: Boolean, math: MathLayout, modifier: Modifie
 }
 
 @Composable
-private fun LegendView(l: Legend, color: Color, size: Float, math: MathLayout) {
+internal fun LegendView(l: Legend, color: Color, size: Float, math: MathLayout) {
     when (l) {
         is Legend.Word -> Text(
-            l.text, color = color, maxLines = 1, softWrap = false,
+            // Taller than its key it spills out equally above and below, not all below.
+            l.text, Modifier.wrapContentHeight(unbounded = true), color = color, maxLines = 1, softWrap = false,
             style = TextStyle(fontFamily = if (l.dots) Doto else SpaceMono, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = (size * 1.1f).sp),
         )
         is Legend.Math -> MathLegend(l, color, size, math)
@@ -369,9 +487,9 @@ private fun MathLegend(l: Legend.Math, color: Color, size: Float, math: MathLayo
 }
 
 @Composable
-fun MarkView(path: String, color: Color, size: Float) {
+fun MarkView(path: String, color: Color, size: Float, modifier: Modifier = Modifier) {
     val p = remember(path) { PathParser().parsePathString(path).toPath() }
-    Canvas(Modifier.requiredSize(size.dp, size.dp)) {
+    Canvas(modifier.requiredSize(size.dp, size.dp)) {
         val k = this.size.width / 24f
         val scaled = Path().apply { addPath(p); transform(Matrix().apply { scale(k, k) }) }
         drawPath(scaled, color, style = Stroke(maxOf(1.dp.toPx(), 2.2f * k), cap = StrokeCap.Round, join = StrokeJoin.Round))

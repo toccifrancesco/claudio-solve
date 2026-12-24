@@ -47,12 +47,12 @@ import dev.claudio.solve.tools.Unit as Measure
 import dev.claudio.solve.tools.Units
 
 enum class Tool(val title: String, val color: Color) {
-    FORMULAS("formulas", Ink.Calculus), UNITS("units", Ink.Operator), CONSTANTS("constants", Ink.Value)
+    FORMULAS("formulas", Ink.Calculus), UNITS("units", Ink.Operator), CONSTANTS("constants", Ink.Value), HELP("help", Ink.Second)
 }
 
 /** Things to look up. Whatever is tapped here lands on the calculator's line. */
 @Composable
-fun ToolsScreen(model: CalcModel, math: MathLayout, modifier: Modifier) {
+fun ToolsScreen(model: CalcModel, math: MathLayout, codeMath: MathLayout, modifier: Modifier) {
     Column(modifier) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Tool.entries.forEach { t ->
@@ -62,7 +62,7 @@ fun ToolsScreen(model: CalcModel, math: MathLayout, modifier: Modifier) {
                         .quietClickable { model.open(t) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(t.title.uppercase(), color = if (on) TeColors.Black else t.color, style = TeType.label.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(t.title.uppercase(), color = if (on) TeColors.Black else t.color, style = TeType.label.copy(fontSize = 11.sp, letterSpacing = .8.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -70,6 +70,7 @@ fun ToolsScreen(model: CalcModel, math: MathLayout, modifier: Modifier) {
             Tool.FORMULAS -> FormulasPage(model, Modifier.weight(1f))
             Tool.UNITS -> UnitsPage(model, math, Modifier.weight(1f))
             Tool.CONSTANTS -> ConstantsPage(model, math, Modifier.weight(1f))
+            Tool.HELP -> HelpPage(model, math, codeMath, Modifier.weight(1f))
         }
     }
 }

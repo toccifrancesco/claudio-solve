@@ -108,12 +108,12 @@ class FormulaTest {
                 area(end(b.slots[0]), end(b.slots[1])) { x -> if (n == "t") f(Cx(x)) else real(n, x) { row(b.slots[2]) } }
             }
             BoxKind.SUM -> {
-                val from = (b.slots[0].items[2] as Glyph).t.toInt(); val n = name(b.slots[0]).substringBefore("=")
-                val endless = b.slots[1].toString() == "∞"
-                val to = if (endless) 400_000 else row(b.slots[1]).re.toInt()
+                val from = b.slots[1].toString().toInt(); val n = name(b.slots[0])
+                val endless = b.slots[2].toString() == "∞"
+                val to = if (endless) 400_000 else row(b.slots[2]).re.toInt()
                 var s = Cx(0.0); var last = Cx(0.0); var tiny = 0; var k = from
                 while (k <= to && tiny < 4) {
-                    last = real(n, k.toDouble()) { row(b.slots[2]) }
+                    last = real(n, k.toDouble()) { row(b.slots[3]) }
                     if (last.mod.isNaN()) break
                     s += last; if (endless && last.mod < 1e-18) tiny++ ; k++
                 }
@@ -121,10 +121,10 @@ class FormulaTest {
                 if (endless && tiny < 4) s - last * Cx(.5) else s
             }
             BoxKind.LIMIT -> {
-                val (n, to) = name(b.slots[0]).split("→")
+                val n = name(b.slots[0]); val to = b.slots[1].toString()
                 val x = when (to) { "∞" -> 700.0; "0" -> 1e-4; else -> throw Cannot("limit at $to") }
                 // Near 0 errors go like x, so two points give the limit; at infinity just go far.
-                fun at(p: Double) = real(n, p) { row(b.slots[1]) }
+                fun at(p: Double) = real(n, p) { row(b.slots[2]) }
                 if (to == "0") at(x) * Cx(2.0) - at(2 * x) else at(x * 2e4).takeIf { it.mod.isFinite() } ?: at(x)
             }
             else -> throw Cannot("a ${b.kind}")
@@ -223,8 +223,8 @@ class FormulaTest {
 
     /** The test itself must notice a mistake. */
     @Test fun aWrongFormulaIsCaught() {
-        listOf("sin(2x)=2sin(x)", "\\d{x}{tan(x)}=\\f{1}{sin^{2}(x)}", "\\i{ln(x)}{x}=x ln(x)+x", "\\S{k=1}{∞}{\\f{1}{k^{2}}}=\\f{π^{2}}{8}",
-            "\\L{x→0}{\\f{1-cos(x)}{x^{2}}}=1", "tan(x)=x+\\f{x^{3}}{2}+…", "cos(α±β)=cos(α)cos(β)±sin(α)sin(β)").forEach {
+        listOf("sin(2x)=2sin(x)", "\\d{x}{tan(x)}=\\f{1}{sin^{2}(x)}", "\\i{ln(x)}{x}=x ln(x)+x", "\\S{k}{1}{∞}{\\f{1}{k^{2}}}=\\f{π^{2}}{8}",
+            "\\L{x}{0}{\\f{1-cos(x)}{x^{2}}}=1", "tan(x)=x+\\f{x^{3}}{2}+…", "cos(α±β)=cos(α)cos(β)±sin(α)sin(β)").forEach {
             assertTrue(it, check(it, dev.claudio.solve.edit.Tokens.read(it), false) != null)
         }
     }
