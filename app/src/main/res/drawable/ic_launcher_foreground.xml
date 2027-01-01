@@ -2,12 +2,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- A graphing calculator filling the icon: a cubic on its axes, four keys, a cyan pad and an orange equals. -->
-    <path android:fillColor="#FFF0EEE6" android:pathData="M38,24h32a7,7 0 0 1 7,7v46a7,7 0 0 1 -7,7h-32a7,7 0 0 1 -7,-7v-46a7,7 0 0 1 7,-7z" />
-    <path android:fillColor="#FF1A1A1A" android:pathData="M38.5,29h31.0a2.5,2.5 0 0 1 2.5,2.5v16.0a2.5,2.5 0 0 1 -2.5,2.5h-31.0a2.5,2.5 0 0 1 -2.5,-2.5v-16.0a2.5,2.5 0 0 1 2.5,-2.5z" />
-    <path android:strokeColor="#FF6E6E6A" android:strokeWidth="1.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M38.5,39.5H69.5M54,31.5V47.5" />
-    <path android:strokeColor="#FF2BD94A" android:strokeWidth="3.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M42,46.5C46,24 51,31 54,39.5C57,48 62,55 66,32.5" />
-    <path android:fillColor="#FF1A1A1A" android:pathData="M38.5,55h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M51.25,55h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M38.5,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M51.25,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z" />
-    <path android:fillColor="#FF00B4FF" android:pathData="M61.5,60.25a5.25,5.25 0 1,0 10.5,0a5.25,5.25 0 1,0 -10.5,0z" />
-    <path android:fillColor="#FFFF4F00" android:pathData="M64.0,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <!-- A graphing calculator from edge to edge: a cubic on the screen above, six keys as tiles below, one cyan and an orange equals. -->
+    <path android:strokeColor="#FF6E6E6A" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M0,37H108M54,0V56" />
+    <path android:strokeColor="#FF2BD94A" android:strokeWidth="4.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M27.0,48.5C36.2,17.3 46.4,27.0 54.0,37.8C61.6,48.5 71.8,58.2 81.0,27.0" />
+    <path android:fillColor="#FFF0EEE6" android:pathData="M0,56H40.53V71.90H0z M42.73,56h22.53V71.90h-22.53z M0,74.10H40.53V108H0z M42.73,74.10h22.53V108h-22.53z" />
+    <path android:fillColor="#FF00B4FF" android:pathData="M67.47,56H108V71.90H67.47z" />
+    <path android:fillColor="#FFFF4F00" android:pathData="M67.47,74.10H108V108H67.47z" />
 </vector>

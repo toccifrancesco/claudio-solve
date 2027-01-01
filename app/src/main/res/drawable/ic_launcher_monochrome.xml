@@ -3,9 +3,6 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <!-- Themed icon: the same shapes in one colour. -->
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M42,46.5C46,24 51,31 54,39.5C57,48 62,55 66,32.5" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M38.5,55h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M51.25,55h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M38.5,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z M51.25,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M61.5,60.25a5.25,5.25 0 1,0 10.5,0a5.25,5.25 0 1,0 -10.5,0z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M64.0,68.5h5.5a2.5,2.5 0 0 1 2.5,2.5v5.5a2.5,2.5 0 0 1 -2.5,2.5h-5.5a2.5,2.5 0 0 1 -2.5,-2.5v-5.5a2.5,2.5 0 0 1 2.5,-2.5z" />
-    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M38,24h32a7,7 0 0 1 7,7v46a7,7 0 0 1 -7,7h-32a7,7 0 0 1 -7,-7v-46a7,7 0 0 1 7,-7z M38.199999999999996,26.4h31.6a4.8,4.8 0 0 1 4.8,4.8v45.6a4.8,4.8 0 0 1 -4.8,4.8h-31.6a4.8,4.8 0 0 1 -4.8,-4.8v-45.6a4.8,4.8 0 0 1 4.8,-4.8z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M31.0,46.5C38.8,21.1 47.6,29.0 54.0,37.8C60.4,46.5 69.2,54.4 77.0,29.0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M33,57h10a2,2 0 0 1 2,2v6.5a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-6.5a2,2 0 0 1 2,-2z M49,57h10a2,2 0 0 1 2,2v6.5a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-6.5a2,2 0 0 1 2,-2z M65,57h10a2,2 0 0 1 2,2v6.5a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-6.5a2,2 0 0 1 2,-2z M33,70h10a2,2 0 0 1 2,2v6.5a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-6.5a2,2 0 0 1 2,-2z M49,70h10a2,2 0 0 1 2,2v6.5a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-6.5a2,2 0 0 1 2,-2z M65,70h10a2,2 0 0 1 2,2v6.5a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-6.5a2,2 0 0 1 2,-2z" />
 </vector>
